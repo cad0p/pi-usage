@@ -12,7 +12,7 @@
  * snapshot is no window: it can never run out, and a bar at 0% would say it can.
  *
  * In a piercloud slice the request is made by pc-model-relay, which holds the
- * token; this module then only parses the relay's answer (src/piercloud).
+ * token; this module then only parses the relay's answer (src/pc).
  */
 
 import { buildWindow, clampPercent, degradedResult, finiteNumber, stringValue } from "../model.js";

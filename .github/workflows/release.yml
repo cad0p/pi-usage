@@ -34,10 +34,10 @@ jobs:
         with:
           tag: v${{ needs.release.outputs.version }}
 
-  # The piercloud slice archive (durable/ + bb/ + piercloud.json, see
-  # docs/PIERCLOUD.md): attached to the same tag, so a slice pins the archive
+  # The piercloud slice archive (durable/ + bb/ + pc.json, see
+  # docs/PC.md): attached to the same tag, so a slice pins the archive
   # of exactly the version npm carries.
-  piercloud:
+  pc:
     needs: [release, publish]
     if: github.ref == 'refs/heads/main' && needs.release.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
@@ -50,20 +50,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build and attach the archive
+      - name: Build, sign and release the archive
+        # Releases here are immutable once published, so the archive goes on its
+        # own release, pc-v<version> at the same commit, created WITH its three
+        # assets: the archive, its sha256 and a detached Ed25519 signature
+        # (openssl pkeyutl -sign -rawin, key in the PC_RELEASE_KEY secret; the
+        # public half is pc-release.pub, committed). pc-tenant pins the key and
+        # the signature and refuses an archive that does not verify.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.release.outputs.version }}
-        # Releases here are immutable once published, so the archive cannot be
-        # added to the npm release after the fact. It gets its own release,
-        # piercloud-v<version> at the same commit: created as a draft, the two
-        # assets uploaded, then published (which makes it immutable).
+          RELEASE_KEY: ${{ secrets.PC_RELEASE_KEY }}
         run: |
+          set -euo pipefail
           VERSION="${TAG#v}"
-          PC_TAG="piercloud-$TAG"
-          SHA="$(git rev-parse HEAD)"
-          bash scripts/pack-piercloud.sh "$RUNNER_TEMP/pc" "$VERSION"
-          gh release create "$PC_TAG" --draft --prerelease --target "$SHA" --title "$PC_TAG" \
-            --notes "piercloud slice archive of pi-usage $TAG (durable/ + bb/ + piercloud.json). Pin the .sha256." \
-            "$RUNNER_TEMP/pc/pi-usage-$VERSION.tar.gz" "$RUNNER_TEMP/pc/pi-usage-$VERSION.tar.gz.sha256"
-          gh release edit "$PC_TAG" --draft=false
+          out="$RUNNER_TEMP/pc/pi-usage-$VERSION-pc.tar.gz"
+          bash scripts/pack-pc.sh "$RUNNER_TEMP/pc" "$VERSION"
+          [ -n "${RELEASE_KEY:-}" ] || { echo "::error::PC_RELEASE_KEY is not set: an unsigned archive is not a release"; exit 1; }
+          umask 077
+          printf '%s\n' "$RELEASE_KEY" >"$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in "$out" -out "$out.sig"
+          rm -f "$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -verify -pubin -inkey pc-release.pub -rawin -in "$out" -sigfile "$out.sig" \
+            || { echo "::error::the signature does not verify against the committed pc-release.pub"; exit 1; }
+          gh release create "pc-$TAG" "$out" "$out.sha256" "$out.sig" \
+            --target "$(git rev-parse HEAD)" --prerelease --latest=false --title "pc halves of $TAG" \
+            --notes "pc.json, durable/ and bb/ of pi-usage $TAG, packed by scripts/pack-pc.sh (reproducible). Pin the .sha256 and the .sig."

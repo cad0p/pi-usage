@@ -23,7 +23,7 @@
  *   }
  *
  * This file is copied verbatim into bb/lib and durable/lib by
- * scripts/vendor-piercloud.mjs, so both halves of the slice extension run it.
+ * scripts/vendor-pc.mjs, so both halves of the slice extension run it.
  */
 
 import { fetchQuota as claudeQuota } from "../providers/claude.js";

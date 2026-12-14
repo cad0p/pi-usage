@@ -3,7 +3,7 @@
 // One tool, provider_usage: what the slice's model costs so far. It asks
 // pc-model-relay's model socket for its reserved usage read
 // (/.pc-model-relay/usage) and parses the answer with pi-usage's own provider
-// parsers (src/piercloud/relay-usage.js), so the agent says the same numbers
+// parsers (src/pc/relay-usage.js), so the agent says the same numbers
 // the bb panel shows and the laptop's /usage would.
 //
 // What it holds: nothing. The relay is the slice's only reader of the model
@@ -16,7 +16,7 @@
 // Loaded by pc-agentd from /opt/pc-extensions/<name>/ (the release tarball's
 // root): it imports node builtins and this package's own src/ only.
 import http from "node:http";
-import { quotaFromRelay, usageText, REASON_TEXT } from "../src/piercloud/relay-usage.js";
+import { quotaFromRelay, usageText, REASON_TEXT } from "../src/pc/relay-usage.js";
 
 const SOCKET = process.env.PC_MODEL_RELAY_SOCKET || "/run/pc-model-relay/model.sock";
 const USAGE_PATH = "/.pc-model-relay/usage";

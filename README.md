@@ -28,7 +28,7 @@ shuvquota, and it never writes to a credential file.
 | Pi TUI | `/usage` |
 | External / `rp-host` / automation | `piquota --json` (structured JSON feed with `primaryWindowId` and countdowns) |
 | Omarchy Bar Panel | `piquota omarchy` (or systemd user timer via `--omarchy-timer`) |
-| piercloud slice (bb + pi-durable) | `durable/` + `bb/` + `piercloud.json`, released as `pi-usage-<version>.tar.gz` on the `piercloud-v<version>` release: bb's own Provider usage card and an agent tool, fed by the slice's model relay, never by a key ([docs/PIERCLOUD.md](docs/PIERCLOUD.md)) |
+| piercloud slice (bb + pi-durable) | `durable/` + `bb/` + `pc.json`, released as `pi-usage-<version>.tar.gz` on the `pc-v<version>` release: bb's own Provider usage card and an agent tool, fed by the slice's model relay, never by a key ([docs/PC.md](docs/PC.md)) |
 
 > [!NOTE]
 > **Moshi Integration Removed in v0.11.0**: Previous versions included an integration with the Moshi mobile app and `moshi-hook`. Starting with v0.11.0, Moshi-specific commands and approval mirroring are removed in favor of direct local integrations such as `piquota --json` for `rp-host` / Rp-app and `piquota omarchy` for Omarchy.
