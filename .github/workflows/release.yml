@@ -54,7 +54,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.release.outputs.version }}
+        # Releases here are immutable once published, so the archive cannot be
+        # added to the npm release after the fact. It gets its own release,
+        # piercloud-v<version> at the same commit: created as a draft, the two
+        # assets uploaded, then published (which makes it immutable).
         run: |
-          bash scripts/pack-piercloud.sh "$RUNNER_TEMP/pc"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "$TAG" --notes "pi-usage $TAG"
-          gh release upload "$TAG" "$RUNNER_TEMP"/pc/pi-usage-*.tar.gz "$RUNNER_TEMP"/pc/pi-usage-*.tar.gz.sha256 --clobber
+          VERSION="${TAG#v}"
+          PC_TAG="piercloud-$TAG"
+          SHA="$(git rev-parse HEAD)"
+          bash scripts/pack-piercloud.sh "$RUNNER_TEMP/pc" "$VERSION"
+          gh release create "$PC_TAG" --draft --prerelease --target "$SHA" --title "$PC_TAG" \
+            --notes "piercloud slice archive of pi-usage $TAG (durable/ + bb/ + piercloud.json). Pin the .sha256." \
+            "$RUNNER_TEMP/pc/pi-usage-$VERSION.tar.gz" "$RUNNER_TEMP/pc/pi-usage-$VERSION.tar.gz.sha256"
+          gh release edit "$PC_TAG" --draft=false

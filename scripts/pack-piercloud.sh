@@ -10,7 +10,9 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$root/dist-piercloud}
-version=$(node -p "require('$root/package.json').version")
+# The release passes its own calver version (0.11.6-20261214.0); a local
+# build stamps package.json's.
+version=${2:-$(node -p "require('$root/package.json').version")}
 node "$root/scripts/vendor-piercloud.mjs" --check
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
