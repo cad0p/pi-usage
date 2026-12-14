@@ -2,7 +2,7 @@
 // slice; bb builds this file into its own cache at load).
 //
 // One route, GET /usage: the model relay's usage read, parsed by pi-usage's own
-// provider parsers (lib/, vendored from src/ by scripts/vendor-piercloud.mjs).
+// provider parsers (lib/, vendored from src/ by scripts/vendor-pc.mjs).
 //
 // Where the numbers come from, and what this file never holds: pc-model-relay
 // is the slice's only reader of the model credential (an API key, or the
@@ -14,7 +14,7 @@
 // and delete the key; the socket has no verb that reads a credential, and this
 // one does not either. Nothing here can name a URL, a provider or a header.
 import http from "node:http";
-import { quotaFromRelay, REASON_TEXT } from "./lib/src/piercloud/relay-usage.js";
+import { quotaFromRelay, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
 
 const ADMIN_SOCKET = process.env.PC_MODEL_RELAY_ADMIN_SOCKET || "/run/pc-model-relay/admin.sock";
 const MAX_ANSWER = 256 << 10;

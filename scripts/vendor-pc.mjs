@@ -12,7 +12,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const entries = ["src/piercloud/relay-usage.js", "src/model.js"];
+const entries = ["src/pc/relay-usage.js", "src/model.js"];
 const lib = join(root, "bb", "lib");
 const check = process.argv.includes("--check");
 

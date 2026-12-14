@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { quotaFromRelay, usageText, replayFetch, readNameOf } from "../src/piercloud/relay-usage.js";
+import { quotaFromRelay, usageText, replayFetch, readNameOf } from "../src/pc/relay-usage.js";
 import { parseCopilotUser } from "../src/providers/copilot.js";
 import { usageV1 } from "../bb/server.js";
 
@@ -57,5 +57,5 @@ test("the replayed fetch answers only the relay's reads", async () => {
 });
 
 test("bb/lib is a byte copy of src", () => {
-  execFileSync(process.execPath, [new URL("../scripts/vendor-piercloud.mjs", import.meta.url).pathname, "--check"], { stdio: "pipe" });
+  execFileSync(process.execPath, [new URL("../scripts/vendor-pc.mjs", import.meta.url).pathname, "--check"], { stdio: "pipe" });
 });

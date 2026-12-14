@@ -4,12 +4,16 @@ The same package that gives Pi `/usage` and the Omarchy panel also runs inside a
 
 | part | path | runs in | what it does |
 | --- | --- | --- | --- |
-| manifest | `piercloud.json` | the slice's converge | name, version, the durable entry and its tools, the bb entry, the authority it needs, the one-line disclosure for the tenant's opt-in card |
+| manifest | `pc.json` | the slice's converge | name, version, the durable entry and its tools, the bb entry, the authority it needs, the one-line disclosure for the tenant's opt-in card |
 | durable half | `durable/index.js` | pc-agentd (pi-durable Harness, user `pc-agent`) | one tool, `provider_usage`: the agent can answer "how much of my plan is left" |
-| bb half | `bb/` | bb's server (user `pc-bb`) and the bb app | publishes the slice's model relay as a `provider-usage.v1` source, so bb's own **Provider usage** card (the sidebar footer's chart icon, and Settings, Installed plugins, Provider usage) shows the plan's windows; adds one line to the home page with the tightest window |
-| shared parser | `src/piercloud/relay-usage.js` | both halves | turns the relay's answer into pi-usage's `QuotaResult` by running the same provider parsers the laptop runs (`src/providers/*.js`) |
+| bb half | `bb/` | bb's server (user `pc-bb`) and the bb app | publishes the slice's model relay as a `provider-usage.v1` source, so bb's own **Provider usage** card (the sidebar footer's chart icon, and Settings, Installed plugins, Provider usage) shows the plan's windows; adds one line to the home page with the tightest window, and the **Provider usage** page (`/plugins/pi-usage/usage`, the nav panel the Featured card opens) with every window, its bar and its reset |
+| shared parser | `src/pc/relay-usage.js` | both halves | turns the relay's answer into pi-usage's `QuotaResult` by running the same provider parsers the laptop runs (`src/providers/*.js`) |
 
-`bb/lib/` is a byte copy of the modules the bb half reaches (bb installs a path plugin by copying its directory, so it cannot import `../src`). `npm run piercloud:vendor` refreshes it and `npm run piercloud:check` fails on drift; the release archive is built by `scripts/pack-piercloud.sh`, which runs the check first.
+`bb/lib/` is a byte copy of the modules the bb half reaches (bb installs a path plugin by copying its directory, so it cannot import `../src`). `npm run pc:vendor` refreshes it and `npm run pc:check` fails on drift; the release archive is built by `scripts/pack-pc.sh`, which runs the check first.
+
+## Release
+
+Every calver release `v<version>` gets a sibling release `pc-v<version>` at the same commit carrying `pi-usage-<version>-pc.tar.gz`, its `.sha256` and `.sig`: a detached Ed25519 signature over the archive (`openssl pkeyutl -sign -rawin`), made with the `PC_RELEASE_KEY` secret and verified in the job against the committed `pc-release.pub`. pc-tenant pins the archive's sha256, the signature's sha256 and the public key, and its build and converge refuse an archive that does not verify. The manifest is `pc.json`.
 
 ## Where the numbers come from
 
