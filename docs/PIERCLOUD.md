@@ -1,0 +1,52 @@
+# pi-usage in a piercloud slice
+
+The same package that gives Pi `/usage` and the Omarchy panel also runs inside a piercloud tenant slice, as two halves released with one tag:
+
+| part | path | runs in | what it does |
+| --- | --- | --- | --- |
+| manifest | `piercloud.json` | the slice's converge | name, version, the durable entry and its tools, the bb entry, the authority it needs, the one-line disclosure for the tenant's opt-in card |
+| durable half | `durable/index.js` | pc-agentd (pi-durable Harness, user `pc-agent`) | one tool, `provider_usage`: the agent can answer "how much of my plan is left" |
+| bb half | `bb/` | bb's server (user `pc-bb`) and the bb app | publishes the slice's model relay as a `provider-usage.v1` source, so bb's own **Provider usage** card (the sidebar footer's chart icon, and Settings, Installed plugins, Provider usage) shows the plan's windows; adds one line to the home page with the tightest window |
+| shared parser | `src/piercloud/relay-usage.js` | both halves | turns the relay's answer into pi-usage's `QuotaResult` by running the same provider parsers the laptop runs (`src/providers/*.js`) |
+
+`bb/lib/` is a byte copy of the modules the bb half reaches (bb installs a path plugin by copying its directory, so it cannot import `../src`). `npm run piercloud:vendor` refreshes it and `npm run piercloud:check` fails on drift; the release archive is built by `scripts/pack-piercloud.sh`, which runs the check first.
+
+## Where the numbers come from
+
+In a slice, nothing outside **pc-model-relay** ever holds a model credential. The credential is whatever the tenant gave the relay: an API key pasted in Settings, Model, or a provider sign-in from the "Which AI do you already use?" step (Claude Pro/Max, ChatGPT Plus/Pro, GitHub Copilot). Either way it lives in the slice's OpenBao record `secret/pc-tenant/models/active`, and the relay is its only reader.
+
+So the relay makes the provider's usage request itself and answers the numbers:
+
+- admin socket `GET /v1/usage` (root and `pc-model-admin`, which includes `pc-bb`): the answer with the account label the person signed in as;
+- model socket `GET /.pc-model-relay/usage` (`pc-agent`): the same numbers, no account label.
+
+| active record | provider read the relay makes | credential it uses |
+| --- | --- | --- |
+| Claude sign-in | `GET api.anthropic.com/api/oauth/usage` | the access token (renewed first if near expiry) |
+| ChatGPT sign-in | `GET chatgpt.com/backend-api/wham/usage` | the access token and the `chatgpt-account-id` |
+| GitHub Copilot sign-in | `GET api.github.com/copilot_internal/user` | the GitHub token (not the short-lived Copilot token) |
+| Mistral key | `GET api.mistral.ai/v1/billing/subscription` and `/budget` | the key |
+| Anthropic key | none (an API key has no plan windows) | none |
+| any other row | none ("this provider reports no usage") | none |
+
+The relay's own figure, the model calls it has served since it started and the provider's last answer status, is shown beside the windows. The relay keeps no spend budget of its own today: what limits a tenant is the provider's plan or the key's own budget, and those are what the card shows.
+
+## Threat model
+
+**Assets.** The model credential (an API key, or an OAuth access + refresh token pair); the account label (an email or a GitHub login); the usage numbers.
+
+**Who holds the credential.** pc-model-relay only, as today. Neither half of this extension, nor pc-agentd, nor bb, nor the page ever receives it: there is no verb on either socket that returns it, and the usage verb adds none. The extension holds no key and reads no `auth.json`, which the extensions decision forbids in a slice.
+
+**What a request can choose.** Nothing that reaches the provider. The usage verb takes no body and one flag (`refresh=1`). The URL, the method, the headers and which credential is used are code constants per row in the relay (`agent/internal/modelrelay/usage.go`), dialled through the relay's public-address dial guard (R-PUB) with redirects refused. The usage hosts are the providers' own and are the same organisations the credential already goes to (Copilot's quota document is on `api.github.com`, which the Copilot sign-in already dials).
+
+**What leaves the relay.** The provider's JSON passes an allowlist before it is answered: only the field names pi-usage's parsers read, only numbers, booleans, null and single-line strings of at most 64 characters, to a bounded depth and width. A provider that echoes a token, an id or an email in an unlisted field or a long string has it dropped. The relay's Go tests feed it a provider answer that echoes the access token and an email and assert neither survives, and that no token reaches an answer or a log line. The relay never logs a response body: one line per read with the provider and the HTTP status text.
+
+**Agent side.** The model socket is the side a prompt can steer. Through it an agent can learn the plan's percentages and reset times, which is the point of the tool, and nothing else: no account label, no credential, no URL. It cannot use the verb to send anything to a provider: it has no input.
+
+**Abuse as a poller.** Each answer is cached per record for 60 s (30 s after a failure) and a forced refresh is honoured at most every 15 s, so neither socket can turn the relay into a provider poller that gets the person's account flagged. The bb server adds its own 15 s floor and 60 s cache in front.
+
+**Renewal.** A sign-in near expiry is renewed through the relay's existing `fresh()` path before the usage read, exactly as before a model call, and the rotated pair is written back with the same compare-and-set. A failed renewal is reported as "expired"; it never falls back to another credential.
+
+**The bb half.** It runs as `pc-bb`, inside the slice's gate, and reads the admin socket's usage verb. pc-bb could already set and delete the key; it gains a read of numbers, not of the key. The browser page reads only bb's own route and rpc; it never sees anything the server did not choose to answer.
+
+**Not covered.** A provider changing its usage document's shape shows as "no recognizable windows", never as 0 %. A provider restricting third-party use of a subscription token affects model calls and usage reads alike; the card then says the provider refused.
