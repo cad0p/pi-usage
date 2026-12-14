@@ -33,3 +33,28 @@ jobs:
       - uses: cad0p/semver-calver-release/npm-publish@v1
         with:
           tag: v${{ needs.release.outputs.version }}
+
+  # The piercloud slice archive (durable/ + bb/ + piercloud.json, see
+  # docs/PIERCLOUD.md): attached to the same tag, so a slice pins the archive
+  # of exactly the version npm carries.
+  piercloud:
+    needs: [release, publish]
+    if: github.ref == 'refs/heads/main' && needs.release.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and attach the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version }}
+        run: |
+          bash scripts/pack-piercloud.sh "$RUNNER_TEMP/pc"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "$TAG" --notes "pi-usage $TAG"
+          gh release upload "$TAG" "$RUNNER_TEMP"/pc/pi-usage-*.tar.gz "$RUNNER_TEMP"/pc/pi-usage-*.tar.gz.sha256 --clobber
