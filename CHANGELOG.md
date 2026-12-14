@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Devin quota from pi-devin's snapshot (closes #37)
 - *(mistral)* Keys of one organisation share one row (closes #49)
 - *(omarchy)* Install the bar plugin from GitHub (closes #51)
+- *(piercloud)* The same package runs in a piercloud slice, fed by the model relay (closes #53)
 
 ### 🐛 Bug Fixes
 
