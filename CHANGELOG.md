@@ -21,6 +21,7 @@ All notable changes to this project will be documented in this file.
 - Base account is #1, label column fits, API-key sibling is not down (closes #38, closes #39, closes #40)
 - *(cli)* Cut coloured rows by visible width; colour follows the terminal (closes #46)
 - *(release)* Signed pc-v release with pc.json, and the Provider usage page (closes #55)
+- *(release)* The pc release is the reproducible archive and its sha256, with no signature and no secret (closes #57)
 
 
 ## [0.11.6] - 2026-11-03
