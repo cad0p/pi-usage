@@ -50,29 +50,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build, sign and release the archive
+      - name: Build and release the archive
         # Releases here are immutable once published, so the archive goes on its
-        # own release, pc-v<version> at the same commit, created WITH its three
-        # assets: the archive, its sha256 and a detached Ed25519 signature
-        # (openssl pkeyutl -sign -rawin, key in the PC_RELEASE_KEY secret; the
-        # public half is pc-release.pub, committed). pc-tenant pins the key and
-        # the signature and refuses an archive that does not verify.
+        # own release, pc-v<version> at the same commit, created WITH its two
+        # assets: the archive and its sha256. No signature and no secret (Pier,
+        # 2026-12-15: "A GitHub secret should not be required for any of this"):
+        # the archive is reproducible, and pc-tenant pins its exact sha256.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.release.outputs.version }}
-          RELEASE_KEY: ${{ secrets.PC_RELEASE_KEY }}
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
           out="$RUNNER_TEMP/pc/pi-usage-$VERSION-pc.tar.gz"
           bash scripts/pack-pc.sh "$RUNNER_TEMP/pc" "$VERSION"
-          [ -n "${RELEASE_KEY:-}" ] || { echo "::error::PC_RELEASE_KEY is not set: an unsigned archive is not a release"; exit 1; }
-          umask 077
-          printf '%s\n' "$RELEASE_KEY" >"$RUNNER_TEMP/key.pem"
-          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in "$out" -out "$out.sig"
-          rm -f "$RUNNER_TEMP/key.pem"
-          openssl pkeyutl -verify -pubin -inkey pc-release.pub -rawin -in "$out" -sigfile "$out.sig" \
-            || { echo "::error::the signature does not verify against the committed pc-release.pub"; exit 1; }
-          gh release create "pc-$TAG" "$out" "$out.sha256" "$out.sig" \
+          gh release create "pc-$TAG" "$out" "$out.sha256" \
             --target "$(git rev-parse HEAD)" --prerelease --latest=false --title "pc halves of $TAG" \
-            --notes "pc.json, durable/ and bb/ of pi-usage $TAG, packed by scripts/pack-pc.sh (reproducible). Pin the .sha256 and the .sig."
+            --notes "pc.json, durable/ and bb/ of pi-usage $TAG, packed by scripts/pack-pc.sh (reproducible). Pin the .sha256."
