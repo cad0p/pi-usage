@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [calver-released]
+
+<!-- USER-EDITABLE SECTION START -->
+<!-- Add your curated release notes here. -->
+<!-- USER-EDITABLE SECTION END -->
+
+### 🚀 Features
+
+- Mistral quota from the billing API (closes #36)
+- Devin quota from pi-devin's snapshot (closes #37)
+- *(mistral)* Keys of one organisation share one row (closes #49)
+- *(omarchy)* Install the bar plugin from GitHub (closes #51)
+- *(piercloud)* The same package runs in a piercloud slice, fed by the model relay (closes #53)
+
+### 🐛 Bug Fixes
+
+- Base account is #1, label column fits, API-key sibling is not down (closes #38, closes #39, closes #40)
+- *(cli)* Cut coloured rows by visible width; colour follows the terminal (closes #46)
+- *(release)* Signed pc-v release with pc.json, and the Provider usage page (closes #55)
+- *(release)* The pc release is the reproducible archive and its sha256, with no signature and no secret (closes #57)
+
+
 ## [0.11.6] - 2026-11-03
 
 <!-- USER-EDITABLE SECTION START -->
