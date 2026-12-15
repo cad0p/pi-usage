@@ -13,7 +13,7 @@ The same package that gives Pi `/usage` and the Omarchy panel also runs inside a
 
 ## Release
 
-Every calver release `v<version>` gets a sibling release `pc-v<version>` at the same commit carrying `pi-usage-<version>-pc.tar.gz`, its `.sha256` and `.sig`: a detached Ed25519 signature over the archive (`openssl pkeyutl -sign -rawin`), made with the `PC_RELEASE_KEY` secret and verified in the job against the committed `pc-release.pub`. pc-tenant pins the archive's sha256, the signature's sha256 and the public key, and its build and converge refuse an archive that does not verify. The manifest is `pc.json`.
+Every calver release `v<version>` gets a sibling release `pc-v<version>` at the same commit carrying `pi-usage-<version>-pc.tar.gz` and its `.sha256`. The archive is reproducible from the tag, and pc-tenant pins its exact sha256 and checks it before it unpacks anything. There is no signature and no release key (Pier, 2026-12-15: "A GitHub secret should not be required for any of this"). The manifest is `pc.json`.
 
 ## Where the numbers come from
 
