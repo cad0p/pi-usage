@@ -7,36 +7,19 @@
 // the home's one line (the tightest window, so a person sees it before they
 // run out, without opening anything) and the Provider usage page the Featured
 // card opens (/plugins/pi-usage/usage): every window with its bar and reset.
+//
+// The card's one line and every empty state it can answer with live in
+// ./home-line.js: a card that draws nothing is indistinguishable from a card
+// that broke (NW51-4), so no state here is allowed to be silence.
 import { createElement as h, useEffect, useState } from "react";
 import { definePluginApp, experimental_usePluginId } from "@get-bb/plugin-sdk/app";
-import { humanReset } from "./lib/src/model.js";
+import { homeLine, resetText, tightest, UNREADABLE_LINE, WAITING_LINE } from "./home-line.js";
 
 const POLL_MS = 60_000;
 
-function resetText(w) {
-  if (!w.resetsAt) return "";
-  const left = Math.max(0, Math.round((Date.parse(w.resetsAt) - Date.now()) / 1000));
-  return humanReset(left).replace(/^reset/, "resets");
-}
-
-function tightest(quota) {
-  const windows = (quota?.windows || []).filter((w) => typeof w.usedPercent === "number");
-  if (windows.length === 0) return null;
-  return windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
-}
-
-export function homeLine(usage, reasonText) {
-  if (!usage || usage.provider === "") return null;
-  const who = (usage.quota && usage.quota.label) || usage.label || usage.provider;
-  if (reasonText) return who + ": " + reasonText;
-  if (usage.quota && !usage.quota.ok && usage.quota.error) return who + ": " + usage.quota.error;
-  const w = tightest(usage.quota);
-  if (w) {
-    const reset = resetText(w);
-    return who + ": " + w.label + " " + Math.round(w.usedPercent) + "% used" + (reset ? ", " + reset : "");
-  }
-  return who + ": " + usage.calls + (usage.calls === 1 ? " model call" : " model calls") + " through your relay";
-}
+// The build exported homeLine from this module before it had its own file, and
+// the installed bundle still carries that name: keep it exported.
+export { homeLine } from "./home-line.js";
 
 function useUsage() {
   const pluginId = experimental_usePluginId();
@@ -96,28 +79,37 @@ function UsagePage() {
 
 function UsageHome() {
   const pluginId = experimental_usePluginId();
-  const [line, setLine] = useState(null);
+  // The card starts at "reading" and every later state is a sentence too: a
+  // route that answers nothing, a body that is not a usage answer, and an
+  // empty answer are all things a person must be able to read.
+  const [line, setLine] = useState(WAITING_LINE);
   const [tone, setTone] = useState("");
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
+      let payload = null;
+      let ok = false;
       try {
         const answer = await fetch("/api/v1/plugins/" + pluginId + "/http/usage", { credentials: "same-origin" });
-        if (!answer.ok) return;
-        const payload = await answer.json();
-        if (cancelled) return;
-        setLine(homeLine(payload?.usage, typeof payload?.reasonText === "string" ? payload.reasonText : ""));
-        const w = tightest(payload?.usage?.quota);
-        setTone(w && w.usedPercent >= 90 ? "text-destructive" : "");
+        ok = answer.ok;
+        payload = ok ? await answer.json() : null;
       } catch {
-        // No line is a valid answer: the card in the footer still shows why.
+        ok = false;
       }
+      if (cancelled) return;
+      if (!ok || payload === null) {
+        setLine(UNREADABLE_LINE);
+        setTone("text-muted-foreground");
+        return;
+      }
+      setLine(homeLine(payload?.usage, typeof payload?.reasonText === "string" ? payload.reasonText : ""));
+      const w = tightest(payload?.usage?.quota);
+      setTone(w && w.usedPercent >= 90 ? "text-destructive" : "");
     };
     void load();
     const timer = setInterval(load, POLL_MS);
     return () => { cancelled = true; clearInterval(timer); };
   }, [pluginId]);
-  if (line === null) return null;
   return h("p", { className: "text-sm " + tone, "data-pc-usage-line": "" }, line);
 }
 
