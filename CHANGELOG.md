@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - *(release)* Signed pc-v release with pc.json, and the Provider usage page (closes #55)
 - *(release)* The pc release is the reproducible archive and its sha256, with no signature and no secret (closes #57)
 - *(pc)* The home card answers a sentence in every state, and the no-key one says where the key is set (closes #59) ([#60](https://github.com/cad0p/pi-usage/pull/60))
+- *(bb)* No surface draws the relay's model-call count, and a key with no plan says so ([#62](https://github.com/cad0p/pi-usage/pull/62))
 
 
 ## [0.11.6] - 2026-11-03
