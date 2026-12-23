@@ -35,7 +35,7 @@ So the relay makes the provider's usage request itself and answers the numbers:
 | Anthropic key | none (an API key has no plan windows) | none |
 | any other row | none ("this provider reports no usage") | none |
 
-The relay's own figure, the model calls it has served since it started and the provider's last answer status, is shown beside the windows. The relay keeps no spend budget of its own today: what limits a tenant is the provider's plan or the key's own budget, and those are what the card shows.
+What the card shows is the provider's own numbers: the plan's windows with a whole percent and the time to reset. The relay's call count is **not** drawn on any surface (pier, 2026-12-23: the home card answered a Claude API key with "20 model calls through your relay", a counter that restarts with the relay — so it measures the relay's uptime, not the person's plan). A provider with no percentage to show gets one sentence instead, the same words on the card, bb's pane and its sidebar: "Claude: paid per use with your API key." for a key (its windows are empty by design, see the row above), and "no usage limits were reported" when the provider answered and sent nothing this page can measure. The relay keeps no spend budget of its own: what limits a tenant is the provider's plan or the key's own budget.
 
 ## Threat model
 
@@ -55,4 +55,4 @@ The relay's own figure, the model calls it has served since it started and the p
 
 **The bb half.** It runs as `pc-bb`, inside the slice's gate, and reads the admin socket's usage verb. pc-bb could already set and delete the key; it gains a read of numbers, not of the key. The browser page reads only bb's own route and rpc; it never sees anything the server did not choose to answer.
 
-**Not covered.** A provider changing its usage document's shape shows as "no recognizable windows", never as 0 %. A provider restricting third-party use of a subscription token affects model calls and usage reads alike; the card then says the provider refused.
+**Not covered.** A provider changing its usage document's shape shows as "no usage limits were reported", never as 0 %. A provider restricting third-party use of a subscription token affects model calls and usage reads alike; the card then says the provider refused.

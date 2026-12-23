@@ -15,14 +15,21 @@
 // bb's Pi (durable) plugin settings renders the headings "Pi (durable)",
 // "Configuration", "Model".
 //
+// And measured again 2026-12-23 on pier, the same card read "Claude: 20 model
+// calls through your relay" to a person asking "what's this??". That count is
+// the relay's own, since it started, and it is not a plan: pier's Claude row is
+// an API key, which reports no windows at all. So the last sentence here is now
+// noPlanLine: one plain sentence for a provider with no percentage to show,
+// shared verbatim with bb's pane and sidebar, and never a call count.
+//
 // Kept out of bb/app.js because that module needs bb's plugin runtime (react and
 // @get-bb/plugin-sdk/app) and cannot be imported by a test; this one is plain
 // and tests/home-line.test.mjs runs the live bodies through it. It lives in bb/
 // (not bb/lib), which scripts/vendor-pc.mjs owns byte-for-byte from src/.
 import { humanReset } from "./lib/src/model.js";
 
-/** Drawn before the relay has answered: the card is never blank, not even at first paint. */
-export const WAITING_LINE = "Reading your model relay…";
+/** Drawn before the first answer: the card is never blank, not even at first paint. */
+export const WAITING_LINE = "Reading your model usage…";
 
 /** Drawn when the route did not answer, or answered something that is not a usage body. */
 export const UNREADABLE_LINE = "Usage could not be read just now; reload this page to try again.";
@@ -35,6 +42,20 @@ export const NO_MODEL_HINT = "Set one under Pi (durable), Configuration, Model."
 
 /** The whole "no model chosen" sentence, so the card and its test cannot drift. */
 export const NO_MODEL_LINE = "No model is chosen yet. " + NO_MODEL_HINT;
+
+/**
+ * What a key is, in plain words, when its provider reports no plan to measure
+ * (measured 2026-12-23 on pier: an Anthropic API key; Anthropic reports plan
+ * usage only to a subscription sign-in, so windows is always empty).
+ */
+export const PAID_PER_USE = "paid per use with your API key";
+
+/**
+ * Drawn when a provider answered and reported nothing this page can measure:
+ * no window with a percentage, and no note saying why. It is a sentence and not
+ * a silence, and never a count of model calls, which is not a plan.
+ */
+export const NO_LIMITS = "no usage limits were reported";
 
 /**
  * The reset column of a window, as a sentence.
@@ -91,5 +112,30 @@ export function homeLine(usage, reasonText) {
     const reset = resetText(w);
     return who + ": " + w.label + " " + Math.round(w.usedPercent) + "% used" + (reset ? ", " + reset : "");
   }
-  return who + ": " + usage.calls + (usage.calls === 1 ? " model call" : " model calls") + " through your relay";
+  return noPlanLine(usage, usage.quota);
+}
+
+/**
+ * The one sentence for "this provider has no percentage to show", shared
+ * verbatim by the card, bb's pane and its sidebar (bb/server.js puts this same
+ * string in the shared resource's planLabel), so one state is never described
+ * two ways.
+ *
+ * It replaced "N model calls through your relay" (pier, 2026-12-23T1539Z,
+ * asked "what's this??"): a call counter the relay starts over at every restart
+ * is not a plan, and it drew on a Claude API key — whose windows are empty by
+ * design, because Anthropic reports plan usage only to a subscription sign-in.
+ *
+ * Answers "" when there is a window to show, so a caller can ask "is there a
+ * sentence?" without repeating the window logic.
+ *
+ * @param {Record<string, any> | null | undefined} usage the body's `usage`
+ * @param {Record<string, any> | null | undefined} quota usage.quota
+ * @returns {string}
+ */
+export function noPlanLine(usage, quota) {
+  if (tightest(quota)) return "";
+  const who = (quota && quota.label) || usage?.label || usage?.provider || "";
+  const sentence = usage?.kind === "key" && quota && quota.note ? PAID_PER_USE : NO_LIMITS;
+  return who === "" ? "" : who + ": " + sentence + ".";
 }

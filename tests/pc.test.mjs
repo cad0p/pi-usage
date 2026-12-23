@@ -48,6 +48,22 @@ test("no record, an unknown version and an unknown row never invent a window", a
   assert.deepEqual(usageV1(other).windows, []);
 });
 
+test("a key with no plan window labels the pane and the sidebar with the card's own sentence, not a call count", async () => {
+  // pier, 2026-12-23T1541Z: an Anthropic API key, windows [], and bb's pane and
+  // sidebar drew "Claude · API key · 7 model calls through your relay".
+  const key = await quotaFromRelay({ version: 1, provider: "anthropic", label: "Anthropic", kind: "key", account: "p@x.it", reason: "", fetched_at: at(0), relay, reads: {} }, { now });
+  const v1 = usageV1(key);
+  assert.equal(v1.status, "ok");
+  assert.deepEqual(v1.windows, []);
+  assert.equal(v1.planLabel, "Claude: paid per use with your API key.");
+  assert.doesNotMatch(v1.planLabel, /model call/);
+  // A plan that does report windows keeps its name and adds no count either.
+  const signedIn = await quotaFromRelay({ version: 1, provider: "anthropic", label: "Anthropic", kind: "subscription", reason: "", relay,
+    reads: { usage: { status: 200, body: { seven_day: { utilization: 61, resets_at: at(3 * 86400e3) } } } } }, { now });
+  assert.equal(usageV1(signedIn).planLabel, "Claude");
+  assert.doesNotMatch(usageV1(signedIn).planLabel, /model call/);
+});
+
 test("the replayed fetch answers only the relay's reads", async () => {
   assert.equal(readNameOf("https://api.mistral.ai/v1/billing/budget"), "budget");
   const f = replayFetch({ usage: { status: 200, body: { a: 1 } } });

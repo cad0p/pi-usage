@@ -13,7 +13,7 @@
 // that broke (NW51-4), so no state here is allowed to be silence.
 import { createElement as h, useEffect, useState } from "react";
 import { definePluginApp, experimental_usePluginId } from "@get-bb/plugin-sdk/app";
-import { homeLine, resetText, tightest, UNREADABLE_LINE, WAITING_LINE } from "./home-line.js";
+import { homeLine, noPlanLine, resetText, tightest, UNREADABLE_LINE, WAITING_LINE } from "./home-line.js";
 
 const POLL_MS = 60_000;
 
@@ -61,10 +61,14 @@ function UsagePage() {
   const reason = typeof payload?.reasonText === "string" ? payload.reasonText : "";
   const who = (quota && quota.label) || usage?.label || usage?.provider || "";
   const windows = (quota?.windows || []);
+  // One sentence for a provider with no percentage to show, and it replaces the
+  // relay's model-call count rather than sitting beside it: the count measures
+  // the relay's own uptime, not the plan.
+  const noPlan = noPlanLine(usage, quota);
   return h("div", { className: "mx-auto flex w-full max-w-2xl flex-col gap-4 p-4", "data-pc-usage-page": "" },
     h("h1", { className: "text-xl font-semibold" }, "Provider usage"),
     payload === null
-      ? h("p", { className: "text-muted-foreground" }, "Reading your model relay…")
+      ? h("p", { className: "text-muted-foreground" }, WAITING_LINE)
       : !usage || usage.provider === ""
         ? h("p", { className: "text-muted-foreground" }, reason || "No AI is connected yet. Connect one in Settings, Model.")
         : h("section", { className: "flex flex-col gap-3" },
@@ -72,9 +76,7 @@ function UsagePage() {
             reason ? h("p", { className: "text-sm text-muted-foreground" }, reason) : null,
             quota && !quota.ok && quota.error ? h("p", { className: "text-sm text-destructive" }, quota.error) : null,
             windows.length ? h("ul", { className: "flex flex-col gap-3" }, windows.map((w) => h(WindowRow, { key: w.id, w }))) : null,
-            quota?.note ? h("p", { className: "text-sm text-muted-foreground" }, quota.note) : null,
-            h("p", { className: "text-xs text-muted-foreground" },
-              usage.calls + (usage.calls === 1 ? " model call" : " model calls") + " through your relay since it started. Your relay reads these numbers from your provider; this page never sees your key or your sign-in.")));
+            noPlan ? h("p", { className: "text-sm" }, noPlan) : quota?.note ? h("p", { className: "text-sm text-muted-foreground" }, quota.note) : null));
 }
 
 function UsageHome() {
