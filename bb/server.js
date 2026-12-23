@@ -15,6 +15,7 @@
 // one does not either. Nothing here can name a URL, a provider or a header.
 import http from "node:http";
 import { quotaFromRelay, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
+import { noPlanLine } from "./home-line.js";
 
 const ADMIN_SOCKET = process.env.PC_MODEL_RELAY_ADMIN_SOCKET || "/run/pc-model-relay/admin.sock";
 const MAX_ANSWER = 256 << 10;
@@ -105,9 +106,13 @@ const WINDOW_KIND = { "5h": "five-hour", daily: "daily", weekly: "weekly" };
 /** usageV1 maps pi-usage's reading onto bb's provider-usage.v1 usage state. */
 export function usageV1(usage) {
   const quota = usage.quota;
-  const calls = usage.calls + (usage.calls === 1 ? " model call" : " model calls") + " through your relay";
   const who = quota?.label || usage.label || "";
-  const planLabel = [who, quota?.plan ?? (usage.kind === "key" ? "API key" : null), calls].filter(Boolean).join(" · ");
+  // No model-call count in the label: it is the relay's own number, since it
+  // started, and bb draws it as if it measured the plan (pier, 2026-12-23). A
+  // provider with no percentage to show gets the card's own sentence instead,
+  // byte for byte, so the pane, the sidebar and the card agree.
+  const noPlan = noPlanLine(usage, quota);
+  const planLabel = noPlan || [who, quota?.plan ?? (usage.kind === "key" ? "API key" : null)].filter(Boolean).join(" · ");
   const common = { plan: null, accountEmail: usage.account || null, planLabel };
   if (usage.reason === "expired") return { status: "expired", ...common };
   if (usage.reason === "none") return { status: "unauthenticated", ...common };
@@ -120,7 +125,7 @@ export function usageV1(usage) {
   const windows = (quota?.windows ?? [])
     .filter((w) => typeof w.usedPercent === "number")
     .map((w) => ({ kind: WINDOW_KIND[w.id] ?? "custom", id: w.id, label: w.note ? w.label + " (" + w.note + ")" : w.label, usedPercent: w.usedPercent, resetsAt: w.resetsAt ?? null, model: null, cost: null }));
-  return { status: "ok", ...common, planLabel: [planLabel, quota?.note].filter(Boolean).join(" · "), windows };
+  return { status: "ok", ...common, planLabel: noPlan || [planLabel, quota?.note].filter(Boolean).join(" · "), windows };
 }
 
 export default async function plugin(bb) {

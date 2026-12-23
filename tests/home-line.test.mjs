@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeLine, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE } from "../bb/home-line.js";
+import { homeLine, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE } from "../bb/home-line.js";
 
 // The live bodies, verbatim, read same-origin in the shared browser on :9333
 // (2026-12-20) from GET /api/v1/plugins/pi-usage/http/usage — the one endpoint
@@ -23,6 +23,37 @@ const keyed = {
       ] } },
   reasonText: "",
 };
+
+// pier (an Anthropic API key, 2026-12-23T1541Z): 200, windows empty, plan null,
+// and the card drew "Claude: 20 model calls through your relay" — a counter the
+// relay starts over at every restart, drawn as if it measured the plan.
+const pierApiKey = {
+  usage: { provider: "anthropic", label: "Anthropic", kind: "key", account: "", reason: "", fetchedAt: "", calls: 7, callsBy: { "pc-roam": 7 }, lastStatus: 200,
+    quota: { family: "claude", label: "Claude", account: "", source: "pc-model-relay", sourceKind: "pi", expiresInMin: null, plan: null, windows: [], ok: true, error: null,
+      note: "API key · pay-as-you-go, no plan windows (Anthropic shows API keys no balance)", updatedAt: "2026-12-23T15:41:50.261Z" } },
+  reasonText: "",
+};
+
+test("pier's live body: a Claude API key says what it is, never how many calls the relay served", () => {
+  assert.equal(homeLine(pierApiKey.usage, pierApiKey.reasonText), "Claude: paid per use with your API key.");
+  assert.equal(homeLine({ provider: "anthropic", label: "Anthropic", kind: "key", calls: 20 }, ""), "Anthropic: no usage limits were reported.");
+  // The same string every other surface draws (bb/server.js puts it in the
+  // shared resource's planLabel, and bb's pane prints that label).
+  assert.equal(noPlanLine(pierApiKey.usage, pierApiKey.usage.quota), "Claude: paid per use with your API key.");
+  assert.equal(noPlanLine(keyed.usage, keyed.usage.quota), "", "a keyed slice with windows still draws its window, not a sentence");
+  // No state on any surface may carry the sentence this replaced: it is not a
+  // plan, it is not measurable by the person reading it, and it is wrong on a
+  // key (windows are empty by design) and on a restarted relay (the count is 0).
+  // Comments may name the sentence they replaced (that is the record); code may
+  // not draw it.
+  for (const source of ["../bb/home-line.js", "../bb/server.js", "../bb/app.js"]) {
+    const drawn = readFileSync(new URL(source, import.meta.url), "utf8")
+      .split("\n")
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+      .join("\n");
+    assert.doesNotMatch(drawn, /through your relay|model calls?"/, source + " still draws a model-call count");
+  }
+});
 
 test("tutto's live body: no model key is a sentence that also says where to set one", () => {
   // The whole bug: provider "" made homeLine answer null, and UsageHome drew
@@ -51,6 +82,9 @@ test("every state answers a sentence: silence is the one answer the card may not
     ["a reason we do not know", { provider: "", reason: "rebind" }, "The provider's address changed; enter the key or sign in again."],
     ["a key with no quota windows", { provider: "anthropic", label: "Anthropic", kind: "key", calls: 7 }, ""],
     ["a key with one model call", { provider: "anthropic", label: "Anthropic", kind: "key", calls: 1 }, ""],
+    ["a key whose provider sent a note", pierApiKey.usage, ""],
+    ["a provider with an empty windows list and no note", { provider: "mistral", label: "Mistral", kind: "key", quota: { ok: true, windows: [] } }, ""],
+    ["a provider whose windows carry no percentage", { provider: "github-copilot", label: "GitHub Copilot", quota: { ok: true, windows: [{ id: "chat", label: "Chat", usedPercent: null }] } }, ""],
   ];
   for (const [what, usage, reasonText] of cases) {
     const line = homeLine(usage, reasonText);
@@ -60,8 +94,9 @@ test("every state answers a sentence: silence is the one answer the card may not
   assert.equal(homeLine({ provider: "", reason: "none" }, ""), NO_MODEL_LINE);
   assert.equal(homeLine(null, ""), NO_MODEL_LINE);
   assert.equal(homeLine({ provider: "", reason: "unsupported" }, ""), NOTHING_LINE);
-  assert.equal(homeLine({ provider: "anthropic", label: "Anthropic", calls: 7 }, ""), "Anthropic: 7 model calls through your relay");
-  assert.equal(homeLine({ provider: "anthropic", label: "Anthropic", calls: 1 }, ""), "Anthropic: 1 model call through your relay");
+  assert.equal(homeLine({ provider: "anthropic", label: "Anthropic", calls: 7 }, ""), "Anthropic: no usage limits were reported.");
+  assert.equal(PAID_PER_USE, "paid per use with your API key");
+  assert.equal(NO_LIMITS, "no usage limits were reported");
 });
 
 test("the card module never renders nothing: UsageHome's line starts at a sentence and every path sets one", () => {
