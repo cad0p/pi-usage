@@ -12,6 +12,45 @@ const KEPT_FAILED_MS = 30_000;
 const FORCED_MS = 15_000;
 /** Below the 20 s a page waits: a provider that hangs costs its own row. */
 const CALL_MS = 10_000;
+const MAX_ANSWER = 1 << 20;
+
+/** The only names kept of a provider's answer: the relay's own list (pc-tenant modelrelay/usage.go, usageFields). */
+const KEPT_NAMES = new Set(
+  `five_hour seven_day seven_day_opus seven_day_sonnet utilization resets_at extra_usage is_enabled used_credits monthly_limit
+  decimal_places currency limits kind group percent is_active severity
+  plan_type rate_limit primary_window secondary_window used_percent limit_window_seconds reset_after_seconds reset_at credits
+  has_credits unlimited balance
+  copilot_plan access_type_sku quota_reset_date quota_reset_date_utc quota_snapshots premium_interactions chat completions
+  entitlement remaining quota_remaining percent_remaining overage_count
+  plan_name payg_enabled vibe_payg_enabled vibe_budget api_budget usage_percentage initial_budget`.split(/\s+/),
+);
+
+/**
+ * Those names, and of the values numbers, booleans, null and short strings on one line. Undefined when nothing is left.
+ *
+ * @param {unknown} value
+ * @returns {unknown}
+ */
+function filtered(value, depth = 0) {
+  if (depth > 6) return undefined;
+  if (typeof value === "string") return value.length > 64 || /[\r\n\t\0]/.test(value) ? undefined : value;
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.slice(0, 32).map((item) => filtered(item, depth + 1)).filter((one) => one !== undefined);
+  const names = Object.keys(value).filter((name) => KEPT_NAMES.has(name));
+  return Object.fromEntries(names.map((name) => [name, filtered(value[name], depth + 1)]).filter(([, one]) => one !== undefined));
+}
+
+/** @param {Response} response */
+async function bodyOf(response) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of /** @type {any} */ (response.body ?? [])) {
+    size += chunk.length;
+    if (size > MAX_ANSWER) throw new Error("the provider's answer is over 1 MiB");
+    chunks.push(chunk);
+  }
+  return filtered(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+}
 
 /**
  * @typedef {Object} GateAccount
@@ -47,7 +86,8 @@ async function readsOf({ slot, kind, standIn }, fetchFn, timeoutMs) {
     const name = readNameOf(url);
     try {
       const response = await fetchFn(url, { ...init, redirect: "error" });
-      reads[name] = { status: response.status, ...(response.ok ? { body: await response.json() } : {}) };
+      if (!response.ok) response.body?.cancel().catch(() => {});
+      reads[name] = { status: response.status, ...(response.ok ? { body: await bodyOf(response) } : {}) };
     } catch {
       const late = init.signal.aborted;
       silent ||= late;
@@ -56,7 +96,8 @@ async function readsOf({ slot, kind, standIn }, fetchFn, timeoutMs) {
     return replayFetch(reads)(url);
   };
   const credential = { access: standIn, key: standIn, kind: kind === "key" ? "api_key" : "oauth", source: "gate" };
-  await ROWS[slot].fetchQuota(/** @type {any} */ (credential), { fetchFn: /** @type {any} */ (keeping), timeoutMs });
+  // A value the reader can't take is said when the reads are parsed again, on this account's row alone.
+  await ROWS[slot].fetchQuota(/** @type {any} */ (credential), { fetchFn: /** @type {any} */ (keeping), timeoutMs }).catch(() => {});
   return { reads, silent };
 }
 
@@ -102,20 +143,22 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
   /**
    * The relay's answer with the gate's accounts in it: asked here in place of the relay's entry, or added.
    *
-   * @param {unknown} relayed  The relay's answer, or undefined for a slice without one.
+   * @param {unknown} relayed  The relay's answer, or a promise of it; undefined for a slice without one.
    * @param {GateAccount[]} accounts
    * @param {boolean} [fresh]  Ask again unless the last answer is only seconds old.
    */
   return async function withGate(relayed, accounts, fresh = false) {
-    const root = /** @type {any} */ (relayed);
+    const asked = accounts.map((account) => (asks(account) ? answerOf(account, fresh) : undefined));
+    const root = /** @type {any} */ (await relayed);
     const theirs = Array.isArray(root?.accounts) ? root.accounts : [];
     const held = new Map(theirs.map((entry) => [entry?.provider, entry]));
     const ours = await Promise.all(
-      accounts.map(async (account) => {
-        const { id, slot, number, nickname, label, kind } = account;
+      accounts.map(async ({ id, slot, kind, ...ours }, at) => {
         const relays = held.get(id);
-        if (!asks(account)) return relays ?? { provider: id, slot, number, nickname, label, kind, reason: "unsupported", reads: {} };
-        return { provider: id, slot, number, nickname, label, ...relays, kind, ...(await answerOf(account, fresh)) };
+        const { number, nickname, label } = relays ?? ours;
+        const answer = await asked[at];
+        if (answer === undefined) return relays ?? { provider: id, slot, number, nickname, label, kind, reason: "unsupported", reads: {} };
+        return { provider: id, slot, number, nickname, label, kind, ...answer };
       }),
     );
     const on = new Set(accounts.map(({ id }) => id));

@@ -18,15 +18,16 @@ const USAGE_PATH = "/.pc-model-relay/usage";
 const withGate = gateUsage();
 
 async function read({ fresh }: { readonly fresh: boolean }): Promise<UsageAnswer> {
-	const [relayed, accounts] = await Promise.all([
-		readRelay(SOCKET, fresh ? `${USAGE_PATH}?refresh=1` : USAGE_PATH).catch((error: unknown) => ({ error })),
-		gateAccounts(),
-	]);
-	const error = (relayed as { error?: unknown }).error;
-	if (error === undefined) return await answerOf(accounts.length === 0 ? relayed : await withGate(relayed, accounts, fresh));
-	const ours = accounts.length === 0 ? [] : (await answerOf(await withGate(undefined, accounts, fresh))).accounts;
-	// A slice whose relay is gone, and not only silent, lacks nothing.
-	if (ours.length > 0 && !existsSync(SOCKET)) return { accounts: ours, problem: "" };
+	let error: unknown;
+	const relay = readRelay(SOCKET, fresh ? `${USAGE_PATH}?refresh=1` : USAGE_PATH).catch((failed: unknown) => {
+		error = failed ?? new Error("the relay's usage read failed");
+	});
+	const { accounts, relayed } = await gateAccounts();
+	const answer = accounts.length === 0 ? await relay : await withGate(relay, accounts, fresh);
+	if (error === undefined) return await answerOf(answer);
+	const ours = accounts.length === 0 ? [] : (await answerOf(answer)).accounts;
+	// A slice whose relay is gone, with no account left on it, lacks nothing.
+	if (ours.length > 0 && !relayed && !existsSync(SOCKET)) return { accounts: ours, problem: "" };
 	// Only a relay that did not answer is called silent: an answer that could not be read is another sentence.
 	const silent = (error as { noAnswer?: boolean } | null)?.noAnswer !== false;
 	return { accounts: ours, problem: silent ? REASON_TEXT.unreachable : REASON_TEXT.unreadable };

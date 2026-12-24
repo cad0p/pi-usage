@@ -95,17 +95,43 @@ test("a refused key says so, an API key of Anthropic's and Copilot are never ask
   assert.equal(github.reason, "unsupported");
 });
 
+test("an odd or endless answer costs its own row: the others stay, and only the names the page reads are kept", async () => {
+  const site2 = (answer) => async (url) => (new URL(url).hostname === "api.anthropic.com" ? answer() : Response.json(budget(41)[new URL(url).pathname]));
+  const one = async (answer) => await gateUsage({ fetchFn: site2(answer), now: () => START })(undefined, [claude, mistral]);
+  const odd = await one(() => Response.json({ five_hour: { utilization: 23, resets_at: 1e20 } }));
+  assert.deepEqual((await drawn(odd)).at(-1), ["mistral-2-work", "", [41]]);
+  let sent = 0;
+  const endless = await one(() => new Response(new ReadableStream({ pull: (to) => { sent += 1 << 16; to.enqueue(new Uint8Array(1 << 16).fill(91)); } })));
+  assert.equal(endless.accounts[0].reads.usage.status, 502);
+  assert.ok(sent < 2 << 20, String(sent));
+  const wide = await one(() => Response.json({ email: "a@b.c", five_hour: { utilization: 23, severity: "x".repeat(65) }, limits: Array(40).fill({ percent: 1 }) }));
+  assert.deepEqual(wide.accounts[0].reads.usage.body, { five_hour: { utilization: 23 }, limits: Array(32).fill({ percent: 1 }) });
+});
+
+test("the relay's old numbers never stand in for the gate's", async () => {
+  const old = relayed("mistral-2-work", "mistral", { number: 2, nickname: "work", reason: "unanswered", last_reads: { budget: { status: 200, body: { vibe_budget: { usage_percentage: 9 } } } }, last_fetched_at: new Date(START).toISOString() });
+  const { fetchFn } = site({ "/v1/billing/subscription": "silent", "/v1/billing/budget": "silent" });
+  const [entry] = (await gateUsage({ fetchFn, now: () => START, timeoutMs: 20 })({ version: 1, accounts: [old] }, [mistral])).accounts;
+  assert.equal(entry.reason, "unanswered");
+  assert.equal(entry.last_reads, undefined);
+});
+
 test("Pi Roam's half finds the accounts with a stand-in, under the model list's names", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pi-usage-gate-"));
   mkdirSync(join(dir, "stand-ins"));
   const ids = ["mistral", "mistral-2-work", "mistral-3", "deepseek"];
   writeFileSync(join(dir, "accounts.json"), JSON.stringify({ rows: { mistral: { accounts: ids.slice(0, 3).map((id) => ({ id })) }, deepseek: { accounts: [{ id: "deepseek" }] }, anthropic: { accounts: [{ id: "anthropic" }] } } }));
-  writeFileSync(join(dir, "models.json"), JSON.stringify({ providers: { mistral: { name: "Mistral" }, "mistral-2-work": { name: "Mistral (2-work)" }, "mistral-3": { name: "Mistral 3" } } }));
-  for (const id of ["mistral", "mistral-2-work", "mistral-3"]) writeFileSync(join(dir, "stand-ins", id), `stand-in-${id}\n`);
+  writeFileSync(join(dir, "models.json"), JSON.stringify({ providers: {
+    mistral: { name: "Mistral", apiKey: "!cat x" }, "mistral-2-work": { name: "Mistral (2-work)", apiKey: "!cat x" }, "mistral-3": { name: "Mistral 3", apiKey: "!cat x" },
+    anthropic: { apiKey: "!cat x" }, deepseek: { name: "DeepSeek", apiKey: "!printenv X" } } }));
+  // deepseek: a stand-in nobody uses, because the account's calls go to the relay.
+  for (const id of ids) writeFileSync(join(dir, "stand-ins", id), `stand-in-${id}\n`);
   writeFileSync(join(dir, "stand-ins", "anthropic"), "sk-ant-oat01-x");
   process.env.PC_USAGE_PI_DIR = dir;
   const { gateAccounts } = await import("../roam/gate.ts");
-  assert.deepEqual((await gateAccounts()).map((a) => [a.id, a.number, a.nickname, a.label, a.kind, a.standIn]), [
+  const { accounts, relayed } = await gateAccounts();
+  assert.equal(relayed, true);
+  assert.deepEqual(accounts.map((a) => [a.id, a.number, a.nickname, a.label, a.kind, a.standIn]), [
     ["mistral", 1, "", "Mistral", "key", "stand-in-mistral"],
     ["mistral-2-work", 2, "2-work", "Mistral", "key", "stand-in-mistral-2-work"],
     ["mistral-3", 3, "", "Mistral", "key", "stand-in-mistral-3"],
