@@ -62,7 +62,7 @@ async function bodyOf(response) {
  * @property {string} label     What the model list calls the provider.
  * @property {"key" | "subscription"} kind
  * @property {string} standIn
- * @property {string} [version]  Another one once the account has another key, where `standIn` is a placeholder.
+ * @property {string} [version]  Another one once the account has another stand-in, where `standIn` is a placeholder.
  */
 
 /**
