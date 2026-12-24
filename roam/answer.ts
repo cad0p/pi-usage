@@ -2,7 +2,7 @@
 // home card's sentences (lib/, vendored from src/). No socket here, so it is one test.
 import type { AccountUsage, Tone, UsageAnswer } from "./contract.ts";
 import { noPlanLine, resetText, tightest } from "./lib/src/pc/home-line.js";
-import { accountsFromRelay, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
+import { accountsFromRelay, numbersAgeLine, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey } from "./lib/src/render/theme.js";
 
@@ -36,6 +36,8 @@ function drawn(usage: Relayed, title: string): AccountUsage {
 	const quota = usage.quota;
 	const failed = quota !== null && !quota.ok ? (quota.error ?? "Usage could not be read.") : "";
 	const reason = usage.reason === "" ? "" : ((REASON_TEXT as Record<string, string>)[usage.reason] ?? usage.reason);
+	// A provider that did not answer in time keeps its last numbers, and the sentence says how old they are.
+	const age = usage.reason === "unanswered" && quota !== null ? numbersAgeLine(usage.fetchedAt) : "";
 	const closest = limitOf(usage);
 	const closestLeft = closest === null ? undefined : leftOf(closest);
 	return {
@@ -54,7 +56,7 @@ function drawn(usage: Relayed, title: string): AccountUsage {
 		...(closest === null || closestLeft === undefined
 			? {}
 			: { top: { label: closest.label, ...closestLeft, reset: resetText(closest) } }),
-		note: reason || failed || quota?.note || noPlanLine(usage, quota),
+		note: [reason, age].filter((part) => part !== "").join(" ") || failed || quota?.note || noPlanLine(usage, quota),
 		bad: failed !== "" || (reason !== "" && usage.reason !== "unsupported"),
 		silent: usage.reason === "unsupported",
 	};

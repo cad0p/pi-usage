@@ -15,8 +15,10 @@ const USAGE_PATH = "/.pc-model-relay/usage";
 async function read({ fresh }: { readonly fresh: boolean }): Promise<UsageAnswer> {
 	try {
 		return await answerOf(await readRelay(SOCKET, fresh ? `${USAGE_PATH}?refresh=1` : USAGE_PATH));
-	} catch {
-		return { accounts: [], problem: REASON_TEXT.unreachable };
+	} catch (error) {
+		// Only a relay that did not answer is called silent: an answer that could not be read is another sentence.
+		const silent = (error as { noAnswer?: boolean } | null)?.noAnswer !== false;
+		return { accounts: [], problem: silent ? REASON_TEXT.unreachable : REASON_TEXT.unreadable };
 	}
 }
 
