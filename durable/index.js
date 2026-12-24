@@ -15,48 +15,15 @@
 //
 // Loaded by pc-agentd from /opt/pc-extensions/<name>/ (the release tarball's
 // root): it imports node builtins and this package's own src/ only.
-import http from "node:http";
+import { readRelay } from "../src/pc/relay-read.js";
 import { quotaFromRelay, usageText, REASON_TEXT } from "../src/pc/relay-usage.js";
 
 const SOCKET = process.env.PC_MODEL_RELAY_SOCKET || "/run/pc-model-relay/model.sock";
 const USAGE_PATH = "/.pc-model-relay/usage";
-const MAX_ANSWER = 256 << 10;
-const TIMEOUT_MS = 20_000;
 
 /** readRelayUsage asks the model socket once and answers its JSON. */
 export function readRelayUsage(socketPath = SOCKET) {
-  return new Promise((resolve, reject) => {
-    const request = http.request(
-      { agent: false, socketPath, method: "GET", path: USAGE_PATH, headers: { accept: "application/json" }, timeout: TIMEOUT_MS },
-      (response) => {
-        const chunks = [];
-        let size = 0;
-        response.on("data", (chunk) => {
-          size += chunk.length;
-          if (size > MAX_ANSWER) {
-            request.destroy(new Error("the relay's usage answer is over 256 KiB"));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        response.on("end", () => {
-          if (response.statusCode !== 200) {
-            reject(new Error(`the relay answered HTTP ${response.statusCode}`));
-            return;
-          }
-          try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-          } catch {
-            reject(new Error("the relay's usage answer is not JSON"));
-          }
-        });
-        response.on("error", reject);
-      },
-    );
-    request.on("timeout", () => request.destroy(new Error("the relay did not answer in time")));
-    request.on("error", reject);
-    request.end();
-  });
+  return readRelay(socketPath, USAGE_PATH);
 }
 
 export default function piUsage(host) {
