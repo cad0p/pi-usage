@@ -16,15 +16,16 @@ import {
 	useHeld,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailSections, RailFootView } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect } from "react";
 import { Account, sentenceOf } from "./accounts.tsx";
 import { Usage } from "./contract.ts";
-import { Foot } from "./foot.tsx";
-import { publish, sheet as opener, useLatest } from "./latest.ts";
+import { ChatAccount } from "./chat.tsx";
+import { publish, sheet as opener, shownOf, useLatest } from "./latest.ts";
 import { LOOK } from "./look.ts";
 import { messages, usagePlugin } from "./plugin.ts";
+import { RailRing, RingButton } from "./ring.tsx";
 import { UsageSection } from "./section.tsx";
 import styles from "./usage.module.css";
 
@@ -96,15 +97,17 @@ function useReading(): Reading {
 }
 
 function Accounts({ read, pending, error }: Reading) {
-	const { allowed, found } = useLatest();
+	const latest = useLatest();
+	const { allowed, found, chat } = latest;
+	const mine = shownOf(latest).account;
 	useEffect(() => read(false), [read]);
 	if (!allowed) return <p className={styles.quiet}>Only the owner of this piercloud can see the usage.</p>;
 	return (
 		<div className={styles.accounts} data-pc-usage="">
 			{error === undefined ? null : <p className={styles.bad}>{error}</p>}
-			{(found === undefined && error === undefined) || found?.problem ? <p className={styles.quiet}>{sentenceOf(found)}</p> : null}
+			{(found === undefined && error === undefined) || found?.problem ? <p className={styles.quiet}>{sentenceOf(latest)}</p> : null}
 			{found?.accounts.map((account) => (
-				<Account account={account} key={account.id} />
+				<Account account={account} here={chat !== undefined && account === mine} key={account.id} />
 			))}
 			{found === undefined && error === undefined ? null : (
 				<div>
@@ -131,9 +134,10 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, OpenUsage);
 	pageHold(self, UsageHold);
-	if (LOOK === "section")
+	if (LOOK !== "button")
 		self.contribute(CodingRailSections, [{ slot: "body", part: usagePlugin.id("section"), order: 90, component: UsageSection }]);
-	else self.contribute(Components, [componentOf(RailFootView, Foot, { replaces: true })]);
+	if (LOOK !== "section") self.contribute(Components, [componentOf(RailRing, RingButton)]);
+	composerPart(self, { slot: "below", part: usagePlugin.id("chat-account"), component: ChatAccount });
 	composerPart(self, {
 		slot: "suggestions",
 		part: usagePlugin.id("command"),

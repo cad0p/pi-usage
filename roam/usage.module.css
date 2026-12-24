@@ -57,7 +57,7 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The ring: Elanor's Meter, round. Its colours are the Meter's (elanor-react, meter.module.css). */
+/* The ring: a round meter. Green, yellow and red are Elanor's own, by the pi CLI's rule (contract.ts, Tone). */
 .ring {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-icon);
@@ -71,20 +71,46 @@
 }
 
 .ringFill {
-	stroke: var(--semantic-color-background-fill-data-viz-100);
+	stroke: var(--tone);
 	transform: rotate(-90deg);
 	transform-origin: center;
 }
 
-.ring[data-semantic="warning"] .ringFill {
-	stroke: var(--semantic-color-border-warning);
+.ringOthers {
+	fill: var(--semantic-color-icon-positive);
 }
 
-.ring[data-semantic="negative"] .ringFill {
-	stroke: var(--semantic-color-border-negative);
+.ring,
+.bar {
+	--tone: var(--semantic-color-icon-positive);
 }
 
-.ring[data-semantic="none"] .ringTrack {
+.ring[data-tone="warn"],
+.bar[data-tone="warn"] {
+	--tone: var(--semantic-color-border-warning);
+}
+
+.ring[data-tone="danger"],
+.bar[data-tone="danger"] {
+	--tone: var(--semantic-color-border-negative);
+}
+
+.bar {
+	background: var(--tone);
+}
+
+/* Nothing left would be an empty ring: its track says so. */
+.ring[data-tone="danger"] .ringTrack {
+	stroke: color-mix(in srgb, var(--tone) 30%, transparent);
+}
+
+.here {
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.ring[data-tone="none"] .ringTrack {
 	stroke-dasharray: 6 6.5;
 	stroke: var(--semantic-color-icon-secondary);
 	stroke-width: 1.5;
@@ -164,7 +190,7 @@ section:has(> .section) {
 .list {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-medium);
-	max-block-size: 40dvb;
+	max-block-size: 44dvb;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
