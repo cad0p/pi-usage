@@ -197,6 +197,42 @@ section:has(> .section) {
 	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
 }
 
+/* A provider with many accounts. Its line opens downwards, so its arrow points down until it is open. */
+.many {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.manyFold {
+	padding-inline: 0;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	color: var(--semantic-color-text-primary);
+}
+
+.manyFold .foldEnd {
+	color: var(--semantic-color-text-secondary);
+}
+
+.manyFold .chevron {
+	rotate: 0deg;
+}
+
+.manyFold[aria-expanded="true"] .chevron {
+	rotate: 180deg;
+}
+
+.one {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.one .foldEnd {
+	color: var(--semantic-color-text-secondary);
+}
+
 @media (width < 48rem) {
 	.fold {
 		font: var(--semantic-typography-ui-primary);

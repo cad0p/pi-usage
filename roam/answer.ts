@@ -34,6 +34,8 @@ function drawn(usage: Relayed, title: string): AccountUsage {
 	return {
 		id: usage.id,
 		title,
+		provider: quota?.label || usage.label || usage.provider,
+		name: usage.nickname || `Account ${usage.number}`,
 		plan: quota?.plan ?? "",
 		model: modelNameOf(usage),
 		windows: (quota?.windows ?? []).map((w) => {

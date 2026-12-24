@@ -40,6 +40,20 @@ export function Account({ account, narrow = false, here = false }: AccountProps)
 	);
 }
 
+/** One line of a provider with many accounts: its window closest to the limit. The sheet has every window. */
+export function AccountLine({ account }: { readonly account: AccountUsage }) {
+	const { id, name, top, note } = account;
+	return (
+		<div className={styles.one} data-pc-usage-account={id}>
+			<Gauge percent={top?.percent} tone={top?.tone ?? "none"} />
+			<span className={styles.foldName}>{name}</span>
+			<span className={styles.foldEnd}>
+				{top === undefined ? note || "no numbers" : [`${top.percent}% left`, top.reset].filter((part) => part !== "").join(" · ")}
+			</span>
+		</div>
+	);
+}
+
 export function shortLabel(label: string): string {
 	return label.replace(/ window$/, "");
 }
@@ -65,18 +79,24 @@ export function sentenceOf(latest: Latest): string {
 export function Ring({ latest }: { readonly latest: Latest }) {
 	const { account, others } = shownOf(latest);
 	const top = account?.top;
+	return <Gauge others={others} percent={top?.percent} tone={latest.found === undefined ? "reading" : (top?.tone ?? "none")} />;
+}
+
+type GaugeProps = { readonly percent: number | undefined; readonly tone: string; readonly others?: number };
+
+function Gauge({ percent, tone, others = 0 }: GaugeProps) {
 	return (
 		<svg
 			aria-hidden="true"
 			className={styles.ring}
-			data-tone={latest.found === undefined ? "reading" : (top?.tone ?? "none")}
+			data-tone={tone}
 			height={20}
 			viewBox="0 0 20 20"
 			width={20}
 		>
 			<circle className={styles.ringTrack} cx={10} cy={10} pathLength={100} r={7} />
-			{top === undefined || top.percent === 0 ? null : (
-				<circle className={styles.ringFill} cx={10} cy={10} pathLength={100} r={7} strokeDasharray={`${top.percent} 100`} />
+			{percent === undefined || percent === 0 ? null : (
+				<circle className={styles.ringFill} cx={10} cy={10} pathLength={100} r={7} strokeDasharray={`${percent} 100`} />
 			)}
 			{others === 0 ? null : <circle className={styles.ringOthers} cx={10} cy={10} data-pc-usage-others={others} r={2.5} />}
 		</svg>

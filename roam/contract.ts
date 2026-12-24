@@ -23,6 +23,9 @@ const Top = obj({ label: str(), percent: Percent, tone: Tone, reset: str() });
 const Account = obj({
 	id: str(),
 	title: str(),
+	/** The provider, and which of its accounts this is: the side panel folds a provider with many into one line. */
+	provider: str(),
+	name: str(),
 	plan: str(),
 	/** What Pi Roam's model list calls this account (the relay names both), so a chat's account is found. */
 	model: str(),

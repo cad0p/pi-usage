@@ -40,12 +40,17 @@ export type Shown = {
 	readonly others: number;
 };
 
+/** Not nearly used up in any window (red, by the pi CLI's rule). */
+export function hasRoom({ top }: AccountUsage): boolean {
+	return top !== undefined && top.tone !== "danger";
+}
+
 export function shownOf({ found, chat }: Latest): Shown {
 	const accounts = found?.accounts ?? [];
 	const account =
 		chat === undefined
 			? (accounts.find(({ top }) => top !== undefined) ?? accounts[0])
 			: (accounts.find(({ model }) => model === chat) ?? (accounts.length === 1 ? accounts[0] : undefined));
-	const room = accounts.filter((one) => one !== account && one.top !== undefined && one.top.tone !== "danger");
+	const room = accounts.filter((one) => one !== account && hasRoom(one));
 	return { account, others: account?.top?.tone === "danger" ? room.length : 0 };
 }
