@@ -7,7 +7,7 @@ export type Latest = {
 	/** Owners only: for anyone else no place draws anything. */
 	readonly allowed: boolean;
 	readonly found: UsageAnswer | undefined;
-	/** What Pi Roam's model list calls the account of the chat last open on this page (chat.tsx). */
+	/** What Pi Roam's model list calls the account of the chat on the screen, or of a new one on the start page (chat.tsx). */
 	readonly chat: string | undefined;
 };
 
@@ -31,7 +31,7 @@ export function useLatest(): Latest {
 }
 
 export type Shown = {
-	/** The open chat's account; before any chat was open, the first that reports numbers. */
+	/** The chat's account; until Pi Roam has told it, the first that reports numbers. */
 	readonly account: AccountUsage | undefined;
 	/** How many other accounts still have room, when this one is nearly used up; else 0. */
 	readonly others: number;
