@@ -83,8 +83,7 @@ function Many({ provider, accounts, here }: ManyProps) {
 
 function Fold({ open, setOpen }: { readonly open: boolean; readonly setOpen: (open: boolean) => void }) {
 	const latest = useLatest();
-	const { account, others } = shownOf(latest);
-	const top = account?.top;
+	const { account, top, others } = shownOf(latest);
 	const none = account === undefined ? "" : "no numbers";
 	// Said in words, not only by the ring: whose usage is unknown, or that this account is nearly used up and others aren't.
 	const more = open || latest.found === undefined ? "" : account === undefined ? sentenceOf(latest) : othersText(others);
