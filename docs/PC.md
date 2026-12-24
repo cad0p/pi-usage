@@ -37,6 +37,12 @@ So the relay makes the provider's usage request itself and answers the numbers:
 
 What the card shows is the provider's own numbers: the plan's windows with a whole percent and the time to reset. The relay's call count is **not** drawn on any surface (pier, 2026-12-23: the home card answered a Claude API key with "20 model calls through your relay", a counter that restarts with the relay — so it measures the relay's uptime, not the person's plan). A provider with no percentage to show gets one sentence instead, the same words on the card, bb's pane and its sidebar: "Claude: paid per use with your API key." for a key (its windows are empty by design, see the row above), and "no usage limits were reported" when the provider answered and sent nothing this page can measure. The relay keeps no spend budget of its own: what limits a tenant is the provider's plan or the key's own budget.
 
+### Pi Roam: accounts behind the secret gate
+
+An account that left the relay is asked about at its provider, by the laptop's own reader for that provider (`src/providers/`). `roam/gate.ts` takes the accounts and their stand-ins from the files Pi Roam's own model calls use (`/etc/pi`), and the slice's secret gate swaps the stand-in for the key on the way out, so nothing here holds a key. `src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer, 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
+
+GitHub Copilot isn't asked this way: its quota needs the long-lived GitHub token, which the gate lets out only to be traded for a short one. Without the relay it says "This provider reports no usage."
+
 ## Threat model
 
 **Assets.** The model credential (an API key, or an OAuth access + refresh token pair); the account label (an email or a GitHub login); the usage numbers.
