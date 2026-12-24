@@ -11,6 +11,7 @@ node "$root/scripts/vendor-pc.mjs" --check
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp -r "$root/roam/." "$root/LICENSE" "$stage/"
+rm "$stage/package-version.js" # lib/ holds it already
 node -e '
 const fs = require("fs");
 const [dir, v] = process.argv.slice(1);
