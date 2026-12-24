@@ -42,14 +42,15 @@ export function Account({ account, narrow = false, here = false }: AccountProps)
 
 /** One line of a provider with many accounts: its window closest to the limit. The sheet has every window. */
 export function AccountLine({ account }: { readonly account: AccountUsage }) {
-	const { id, name, top, note } = account;
+	const { id, name, top, note, bad } = account;
 	return (
 		<div className={styles.one} data-pc-usage-account={id}>
 			<Gauge percent={top?.percent} tone={top?.tone ?? "none"} />
 			<span className={styles.foldName}>{name}</span>
 			<span className={styles.foldEnd}>
-				{top === undefined ? note || "no numbers" : [`${top.percent}% left`, top.reset].filter((part) => part !== "").join(" · ")}
+				{top === undefined ? "no numbers" : [`${top.percent}% left`, top.reset].filter((part) => part !== "").join(" · ")}
 			</span>
+			{top !== undefined || note === "" ? null : <p className={`${bad ? styles.bad : styles.quiet} ${styles.oneNote}`}>{note}</p>}
 		</div>
 	);
 }

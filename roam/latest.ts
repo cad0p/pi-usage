@@ -1,4 +1,4 @@
-// The one reading every place on the page draws from: the ring, the section and the sheet. usage-hold (web.tsx) keeps it
+// The one reading every place on the page draws from: the side panel's line and its list, and the sheet. usage-hold (web.tsx) keeps it
 // fresh while the page shows.
 import { useSyncExternalStore } from "react";
 import type { AccountUsage, UsageAnswer } from "./contract.ts";
@@ -29,9 +29,6 @@ const subscribe = (tell: () => void) => {
 export function useLatest(): Latest {
 	return useSyncExternalStore(subscribe, () => latest);
 }
-
-/** The page hold owns the sheet; the ring only asks for it. */
-export const sheet: { open: () => void } = { open: () => undefined };
 
 export type Shown = {
 	/** The open chat's account; before any chat was open, the first that reports numbers. */

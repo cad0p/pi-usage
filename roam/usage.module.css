@@ -170,6 +170,21 @@ section:has(> .section) {
 	font-variant-numeric: tabular-nums;
 }
 
+.foldText {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.foldMore {
+	flex-basis: 100%;
+	white-space: normal;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
 .chevron {
 	display: inline-flex;
 	flex: none;
@@ -223,10 +238,17 @@ section:has(> .section) {
 
 .one {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-primary);
+}
+
+.oneNote {
+	flex-basis: 100%;
+	padding-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+	font: var(--semantic-typography-ui-tertiary);
 }
 
 .one .foldEnd {

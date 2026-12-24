@@ -34,6 +34,8 @@ const Account = obj({
 	top: opt(Top),
 	note: str(),
 	bad: bool(),
+	/** The relay can't read this provider's usage at all: the side panel names these together. */
+	silent: bool(),
 });
 
 /** One account as the page draws it. `note` is a sentence or empty; `bad` is true when it is a failure. */

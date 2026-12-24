@@ -23,6 +23,18 @@ const API_BASE = "https://api.mistral.ai/v1";
 const SUBSCRIPTION_URL = `${API_BASE}/billing/subscription`;
 const BUDGET_URL = `${API_BASE}/billing/budget`;
 
+/**
+ * Which budget a stored account spends. Both are on every key's answer, but a call is charged to one: Vibe, unless the
+ * entry's name ends in `-api` (pi-config's request-marks.json, which the slice's relay applies too). So a used up Vibe
+ * budget says nothing about an `-api` account.
+ *
+ * @param {string} entryId The auth.json name, such as `mistral-2-api`.
+ * @returns {"vibe" | "api"}
+ */
+export function budgetOf(entryId) {
+  return entryId.endsWith("-api") ? "api" : "vibe";
+}
+
 /** A monthly budget, in the order every surface lists them. */
 const BUDGETS = [
   { field: "vibe_budget", id: "vibe", label: "Vibe monthly" },

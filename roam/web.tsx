@@ -1,4 +1,4 @@
-// The page half: the usage in the side panel (look.ts says how), and /usage as the pi CLI has it. That one opens over
+// The page half: the usage in the side panel (section.tsx), and /usage as the pi CLI has it. That one opens over
 // whatever is on the screen, from the message box, from the box's / list and from the command menu, and closes with
 // Escape or Back.
 import { Button } from "@earendil-works/elanor-react";
@@ -6,9 +6,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
 	type Command,
-	Components,
 	command,
-	componentOf,
 	pageHold,
 	SheetFrame,
 	useAction,
@@ -22,10 +20,8 @@ import { useCallback, useEffect } from "react";
 import { Account, sentenceOf } from "./accounts.tsx";
 import { Usage } from "./contract.ts";
 import { ChatAccount } from "./chat.tsx";
-import { publish, sheet as opener, shownOf, useLatest } from "./latest.ts";
-import { LOOK } from "./look.ts";
+import { publish, shownOf, useLatest } from "./latest.ts";
 import { messages, usagePlugin } from "./plugin.ts";
-import { RailRing, RingButton } from "./ring.tsx";
 import { UsageSection } from "./section.tsx";
 import styles from "./usage.module.css";
 
@@ -54,7 +50,6 @@ function UsageHold() {
 		const commands = (page[COMMANDS] ??= new Map());
 		const run = () => open(SHEET);
 		commands.set(NAME, run);
-		opener.open = run;
 		return () => {
 			if (commands.get(NAME) === run) commands.delete(NAME);
 		};
@@ -134,9 +129,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, OpenUsage);
 	pageHold(self, UsageHold);
-	if (LOOK !== "button")
-		self.contribute(CodingRailSections, [{ slot: "body", part: usagePlugin.id("section"), order: 90, component: UsageSection }]);
-	if (LOOK !== "section") self.contribute(Components, [componentOf(RailRing, RingButton)]);
+	self.contribute(CodingRailSections, [{ slot: "body", part: usagePlugin.id("section"), order: 90, component: UsageSection }]);
 	composerPart(self, { slot: "below", part: usagePlugin.id("chat-account"), component: ChatAccount });
 	composerPart(self, {
 		slot: "suggestions",
