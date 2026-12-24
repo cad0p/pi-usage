@@ -1,0 +1,40 @@
+/* The usage sheet: one section per account. Elanor's tokens only. */
+.accounts {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-large);
+	padding: var(--semantic-dimension-space-padding-large);
+}
+
+.account,
+.window {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	color: var(--semantic-color-text-primary);
+}
+
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.quiet {
+	margin: 0;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.bad {
+	composes: quiet;
+	color: var(--semantic-color-text-negative);
+}

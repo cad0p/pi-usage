@@ -169,6 +169,31 @@ export async function quotaFromRelay(answer, options = {}) {
   return out;
 }
 
+/**
+ * Every account the relay holds, each read as quotaFromRelay reads the one in use. A relay from before the list
+ * answers that one alone; no account at all is an empty list.
+ *
+ * @param {unknown} answer
+ * @param {{ now?: number }} [options]
+ * @returns {Promise<Array<RelayUsage & { id: string, number: number, nickname: string }>>}
+ */
+export async function accountsFromRelay(answer, options = {}) {
+  const root = record(answer) ?? {};
+  if (!Array.isArray(root.accounts)) {
+    const only = await quotaFromRelay(answer, options);
+    return only.provider === "" ? [] : [{ ...only, id: only.provider, number: 1, nickname: "" }];
+  }
+  const entries = root.accounts.map(record).filter((entry) => entry !== null);
+  return Promise.all(
+    entries.map(async (entry) => ({
+      ...(await quotaFromRelay({ ...entry, version: root.version, provider: entry.slot }, options)),
+      id: String(entry.provider ?? "").slice(0, 120),
+      number: Number.isInteger(entry.number) ? entry.number : 1,
+      nickname: typeof entry.nickname === "string" ? entry.nickname.slice(0, 80) : "",
+    })),
+  );
+}
+
 /** Tenant-facing words for a reason. */
 export const REASON_TEXT = {
   none: "No model is chosen yet.",

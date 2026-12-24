@@ -63,7 +63,9 @@ jobs:
           set -euo pipefail
           VERSION="${TAG#v}"
           out="$RUNNER_TEMP/pc/pi-usage-$VERSION-pc.tar.gz"
+          roam="$RUNNER_TEMP/pc/pi-usage-$VERSION-roam.tar.gz"
           bash scripts/pack-pc.sh "$RUNNER_TEMP/pc" "$VERSION"
-          gh release create "pc-$TAG" "$out" "$out.sha256" \
+          bash scripts/pack-roam.sh "$RUNNER_TEMP/pc" "$VERSION"
+          gh release create "pc-$TAG" "$out" "$out.sha256" "$roam" "$roam.sha256" \
             --target "$(git rev-parse HEAD)" --prerelease --latest=false --title "pc halves of $TAG" \
-            --notes "pc.json, durable/ and bb/ of pi-usage $TAG, packed by scripts/pack-pc.sh (reproducible). Pin the .sha256."
+            --notes "pc.json, durable/ and bb/ of pi-usage $TAG, packed by scripts/pack-pc.sh, and roam/, packed by scripts/pack-roam.sh (both reproducible). Pin the .sha256."

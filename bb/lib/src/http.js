@@ -5,7 +5,7 @@
  * redaction of secrets and error normalization stay in one place.
  */
 
-import { readFileSync } from "node:fs";
+import { packageVersion } from "./package-version.js";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 
@@ -20,12 +20,10 @@ const DEFAULT_TIMEOUT_MS = 15000;
  * the dashboard's browser agent) keep setting their own.
  */
 export const PACKAGE_USER_AGENT = (() => {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf-8"));
-    return `pi-usage/${pkg.version} (+https://github.com/cad0p/pi-usage)`;
-  } catch {
-    return "pi-usage (+https://github.com/cad0p/pi-usage)";
-  }
+  const version = packageVersion();
+  return version === undefined
+    ? "pi-usage (+https://github.com/cad0p/pi-usage)"
+    : `pi-usage/${version} (+https://github.com/cad0p/pi-usage)`;
 })();
 
 /**

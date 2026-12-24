@@ -13,57 +13,17 @@
 // that socket because it is in pc-model-admin, the group that may already set
 // and delete the key; the socket has no verb that reads a credential, and this
 // one does not either. Nothing here can name a URL, a provider or a header.
-import http from "node:http";
+import { readRelay } from "./lib/src/pc/relay-read.js";
 import { quotaFromRelay, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
 import { noPlanLine } from "./home-line.js";
 
 const ADMIN_SOCKET = process.env.PC_MODEL_RELAY_ADMIN_SOCKET || "/run/pc-model-relay/admin.sock";
-const MAX_ANSWER = 256 << 10;
-const TIMEOUT_MS = 20_000;
 // The relay caches its provider reads for a minute; a page that polls faster
 // still asks the relay at most this often.
 const MIN_INTERVAL_MS = 15_000;
 
 function readRelayUsage(force) {
-  return new Promise((resolve, reject) => {
-    const request = http.request(
-      {
-        agent: false,
-        socketPath: ADMIN_SOCKET,
-        method: "GET",
-        path: force ? "/v1/usage?refresh=1" : "/v1/usage",
-        headers: { accept: "application/json" },
-        timeout: TIMEOUT_MS,
-      },
-      (response) => {
-        const chunks = [];
-        let size = 0;
-        response.on("data", (chunk) => {
-          size += chunk.length;
-          if (size > MAX_ANSWER) {
-            request.destroy(new Error("over 256 KiB"));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        response.on("end", () => {
-          if (response.statusCode !== 200) {
-            reject(new Error("HTTP " + response.statusCode));
-            return;
-          }
-          try {
-            resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-          } catch {
-            reject(new Error("not JSON"));
-          }
-        });
-        response.on("error", reject);
-      },
-    );
-    request.on("timeout", () => request.destroy(new Error("timeout")));
-    request.on("error", reject);
-    request.end();
-  });
+  return readRelay(ADMIN_SOCKET, force ? "/v1/usage?refresh=1" : "/v1/usage");
 }
 
 // bb's own Provider usage card (the built-in bb--provider-usage plugin: the
