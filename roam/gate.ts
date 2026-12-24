@@ -3,7 +3,7 @@
 // `relayed`: the model list still sends some account's calls to the relay.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { GateAccount } from "./lib/src/pc/gate-usage.js";
+import { type GateAccount, wordsOf } from "./lib/src/pc/gate-usage.js";
 
 const DIR = process.env.PC_USAGE_PI_DIR || "/etc/pi";
 
@@ -15,14 +15,6 @@ async function json(name: string): Promise<Record<string, any>> {
 	} catch {
 		return {};
 	}
-}
-
-/** The number in an account's id, and what the model list calls it: "Mistral (work)", "Mistral 2", or "Mistral" alone. */
-function wordsOf(id: string, slot: string, shown: string) {
-	const [, number, own = ""] = /^-([0-9]+)(?:-(.+))?$/.exec(id.slice(slot.length)) ?? [];
-	if (number === undefined) return { number: 1, nickname: "", label: shown || slot };
-	const [, label = slot, nickname = own] = /^(.+?)(?: \(([^()]+)\)| [0-9]+)$/.exec(shown) ?? [];
-	return { number: Number(number), nickname, label };
 }
 
 export async function gateAccounts(): Promise<{ accounts: GateAccount[]; relayed: boolean }> {

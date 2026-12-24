@@ -5,8 +5,8 @@ The same package that gives Pi `/usage` and the Omarchy panel also runs inside a
 | part | path | runs in | what it does |
 | --- | --- | --- | --- |
 | manifest | `pc.json` | the slice's converge | name, version, the durable entry and its tools, the bb entry, the authority it needs, the one-line disclosure for the tenant's opt-in card |
-| durable half | `durable/index.js` | pc-agentd (pi-durable Harness, user `pc-agent`) | one tool, `provider_usage`: the agent can answer "how much of my plan is left" |
-| bb half | `bb/` | bb's server (user `pc-bb`) and the bb app | publishes the slice's model relay as a `provider-usage.v1` source, so bb's own **Provider usage** card (the sidebar footer's chart icon, and Settings, Installed plugins, Provider usage) shows the plan's windows; adds one line to the home page with the tightest window, and the **Provider usage** page (`/plugins/pi-usage/usage`, the nav panel the Featured card opens) with every window, its bar and its reset |
+| durable half | `durable/index.js` | pc-agentd (pi-durable Harness, user `pc-agent`) | the tool `provider_usage`: the agent can answer "how much of my plan is left"; and pc-agentd's `usage` op, which the bb half asks |
+| bb half | `bb/` | bb's server (user `pc-bb`) and the bb app | publishes each account that reports usage as a `provider-usage.v1` resource, as the pi CLI lists them, so bb's own **Provider usage** card (the sidebar footer's chart icon, and Settings, Installed plugins, Provider usage) shows every plan's windows; for the account a new chat starts on it adds one line to the home page with the tightest window, and the **Provider usage** page (`/plugins/pi-usage/usage`, the nav panel the Featured card opens) with every window, its bar and its reset |
 
 The home page's **Usage** card never draws a heading with nothing under it: every state answers a sentence (`bb/home-line.js`, one function the test runs the live bodies through). A slice with no model key draws "No model is chosen yet. Set one under Pi (durable), Configuration, Model." — the wording of the page that sets it, whose headings are exactly "Pi (durable)", "Configuration", "Model". A route that does not answer draws "Usage could not be read just now; reload this page to try again.", and before the first answer the card draws "Reading your model relay…". The server's own reason ("The sign-in expired; sign in again.") is the line whenever it sends one.
 | shared parser | `src/pc/relay-usage.js` | both halves | turns the relay's answer into pi-usage's `QuotaResult` by running the same provider parsers the laptop runs (`src/providers/*.js`) |
@@ -37,9 +37,14 @@ So the relay makes the provider's usage request itself and answers the numbers:
 
 What the card shows is the provider's own numbers: the plan's windows with a whole percent and the time to reset. The relay's call count is **not** drawn on any surface (pier, 2026-12-23: the home card answered a Claude API key with "20 model calls through your relay", a counter that restarts with the relay — so it measures the relay's uptime, not the person's plan). A provider with no percentage to show gets one sentence instead, the same words on the card, bb's pane and its sidebar: "Claude: paid per use with your API key." for a key (its windows are empty by design, see the row above), and "no usage limits were reported" when the provider answered and sent nothing this page can measure. The relay keeps no spend budget of its own: what limits a tenant is the provider's plan or the key's own budget.
 
-### Pi Roam: accounts behind the secret gate
+### Accounts behind the secret gate
 
-An account that left the relay is asked about at its provider, by the laptop's own reader for that provider (`src/providers/`). `roam/gate.ts` takes the accounts and their stand-ins from the files Pi Roam's own model calls use (`/etc/pi`), and the slice's secret gate swaps the stand-in for the key on the way out, so nothing here holds a key. `src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer, 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
+An account that left the relay is asked about at its provider, by the laptop's own reader for that provider (`src/providers/`), and the slice's secret gate swaps the account's stand-in for the key on the way out, so nothing here holds a key.
+
+- **Pi Roam**: `roam/gate.ts` takes the accounts and their stand-ins from the files Pi Roam's own model calls use (`/etc/pi`).
+- **bb and the agent's tool**: the durable half asks inside pc-agentd, through `host.gate` (pc-tenant `pc-agentd/src/gateread.ts`). pc-agentd puts the stand-in in and lets a read go to the account's own provider alone. bb gets the numbers from pc-agentd's `usage` op, so pc-bb never holds a stand-in.
+
+`src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer, 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
 
 GitHub Copilot isn't asked this way: its quota needs the long-lived GitHub token, which the gate lets out only to be traded for a short one. Without the relay it says "This provider reports no usage."
 

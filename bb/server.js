@@ -1,23 +1,21 @@
 // pi-usage, the bb half's server artifact (runs inside pc-bb in a piercloud
 // slice; bb builds this file into its own cache at load).
 //
-// One route, GET /usage: the model relay's usage read, parsed by pi-usage's own
-// provider parsers (lib/, vendored from src/ by scripts/vendor-pc.mjs).
+// GET /usage and bb's own Provider usage card, each parsed by pi-usage's own provider parsers (lib/, vendored from src/
+// by scripts/vendor-pc.mjs).
 //
-// Where the numbers come from, and what this file never holds: pc-model-relay
-// is the slice's only reader of the model credential (an API key, or the
-// Claude / ChatGPT / GitHub Copilot sign-in the "Which AI do you already use?"
-// step stored in the slice's OpenBao). The relay makes the provider's usage
-// request itself, to a code-constant URL per row, and answers a filtered copy
-// of the provider's numbers on its admin socket (GET /v1/usage). pc-bb reaches
-// that socket because it is in pc-model-admin, the group that may already set
-// and delete the key; the socket has no verb that reads a credential, and this
-// one does not either. Nothing here can name a URL, a provider or a header.
+// Where the numbers come from, and what this file never holds: an account on the slice's secret gate is asked by this
+// package's durable half inside pc-agentd (agent-read.js); the others by pc-model-relay, over its admin socket's
+// GET /v1/usage. Both answer a filtered copy of the provider's numbers and neither has a verb that reads a credential.
+// Nothing here can name a URL, a provider or a header.
+import { readAgent } from "./agent-read.js";
+import { joined } from "./lib/src/pc/gate-usage.js";
 import { readRelay } from "./lib/src/pc/relay-read.js";
-import { quotaFromRelay, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
+import { quotaFromRelay, REASON_TEXT, rowsFromRelay } from "./lib/src/pc/relay-usage.js";
 import { noPlanLine } from "./home-line.js";
 
 const ADMIN_SOCKET = process.env.PC_MODEL_RELAY_ADMIN_SOCKET || "/run/pc-model-relay/admin.sock";
+const AGENT_SOCKET = process.env.PC_AGENT_SOCKET || "/run/pc-agent/agent.sock";
 // The relay caches its provider reads for a minute; a page that polls faster
 // still asks the relay at most this often.
 const MIN_INTERVAL_MS = 15_000;
@@ -29,8 +27,9 @@ function readRelayUsage(force) {
 // bb's own Provider usage card (the built-in bb--provider-usage plugin: the
 // sidebar footer's chart icon and Settings, Installed plugins, Provider usage)
 // reads every plugin that publishes the provider-usage.v1 rpc contract. This
-// plugin publishes one shared resource, the slice's model relay, so the person
-// sees their plan's windows in bb's own card, not in a second one of ours.
+// plugin publishes every account that reports usage as a shared resource, as the
+// pi CLI lists them, so the person sees their plans in bb's own card, not in a
+// second one of ours. With no such account it publishes the one the slice uses.
 const LIST = "provider-usage.v1.listResources";
 const GET = "provider-usage.v1.getResource";
 const RESOURCE_ID = "model-relay";
@@ -88,6 +87,21 @@ export function usageV1(usage) {
   return { status: "ok", ...common, planLabel: noPlan || [planLabel, quota?.note].filter(Boolean).join(" · "), windows };
 }
 
+const UNREACHABLE = { provider: "", label: "", kind: "", account: "", reason: "unreachable", fetchedAt: null, calls: 0, callsBy: {}, lastStatus: 0, quota: null };
+
+/** The accounts that report usage, and the one the home page's line is about: the account a new chat starts on. */
+async function read(force) {
+  const silent = () => undefined;
+  const [relayed, gate] = await Promise.all([readRelayUsage(force).catch(silent), readAgent(AGENT_SOCKET, force).catch(silent)]);
+  if (relayed === undefined && !gate?.accounts.length) return { rows: [], home: UNREACHABLE };
+  const all = await rowsFromRelay(joined(relayed, gate?.accounts ?? []));
+  const used = all.find(({ shares }) => shares.some(({ id }) => id === gate?.in_use));
+  const home = used ?? (relayed?.provider || all.length === 0 ? await quotaFromRelay(relayed) : all[0]);
+  return { rows: all.filter(({ reason }) => reason !== "unsupported"), home };
+}
+
+const kindWord = ({ kind }) => (kind === "subscription" ? " subscription" : kind === "key" ? " API key" : "");
+
 export default async function plugin(bb) {
   let last = null;
   let lastAt = 0;
@@ -99,12 +113,7 @@ export default async function plugin(bb) {
     if (!force && last !== null && now - lastAt < 60_000) return last;
     if (inflight) return inflight;
     inflight = (async () => {
-      try {
-        const answer = await readRelayUsage(force);
-        last = await quotaFromRelay(answer);
-      } catch {
-        last = { provider: "", label: "", kind: "", account: "", reason: "unreachable", fetchedAt: null, calls: 0, callsBy: {}, lastStatus: 0, quota: null };
-      }
+      last = await read(force).catch(() => ({ rows: [], home: UNREACHABLE }));
       lastAt = Date.now();
       return last;
     })();
@@ -119,28 +128,32 @@ export default async function plugin(bb) {
     usageContract,
     {
       async [LIST]() {
-        const usage = await current(false);
+        const { rows, home } = await current(false);
+        const resource = (id, label) => ({
+          accountKey: null,
+          id,
+          // The slice's one bb provider, so the card draws the agent's own
+          // name and mark; the AI behind it is in the label and the plan line.
+          providerId: "pi-durable",
+          label,
+          scope: { kind: "shared" },
+        });
         return {
           label: "Your piercloud",
-          resources: [{
-            accountKey: null,
-            id: RESOURCE_ID,
-            // The slice's one bb provider, so the card draws the agent's own
-            // name and mark; the AI behind it is in the label and the plan line.
-            providerId: "pi-durable",
-            label: (usage.quota?.label || usage.label || "Model relay") + (usage.kind === "subscription" ? " subscription" : usage.kind === "key" ? " API key" : ""),
-            scope: { kind: "shared" },
-          }],
+          resources: rows.length > 0
+            ? rows.map((row) => resource(row.id, row.title + kindWord(row)))
+            : [resource(RESOURCE_ID, (home.quota?.label || home.label || "Model relay") + kindWord(home))],
         };
       },
       async [GET]({ resourceId, refresh }) {
-        if (resourceId !== RESOURCE_ID) throw new Error("Usage resource no longer exists.");
-        const usage = await current(refresh);
+        const { rows, home } = await current(refresh);
+        const usage = resourceId === RESOURCE_ID ? home : rows.find(({ id }) => id === resourceId);
+        if (usage === undefined) throw new Error("Usage resource no longer exists.");
         const observed = usage.fetchedAt ? Date.parse(usage.fetchedAt) : NaN;
         return { accountKey: null, observedAt: Number.isFinite(observed) ? observed : null, usage: usageV1(usage) };
       },
     },
-    { experimental_discoverable: true, experimental_description: "The piercloud model relay's usage: the plan windows of the AI it uses. Reads the relay only." },
+    { experimental_discoverable: true, experimental_description: "What is left of the plan of each AI account on this piercloud." },
   );
 
   bb.http.route("GET", "/usage", async (context) => {
@@ -150,7 +163,7 @@ export default async function plugin(bb) {
     } catch {
       force = false;
     }
-    const usage = await current(force);
+    const { home: usage } = await current(force);
     return context.json({ usage, reasonText: usage.reason ? REASON_TEXT[usage.reason] ?? "" : "" });
   });
 }

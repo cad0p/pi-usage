@@ -2,19 +2,12 @@
 // home card's sentences (lib/, vendored from src/). No socket here, so it is one test.
 import type { AccountUsage, Tone, UsageAnswer } from "./contract.ts";
 import { noPlanLine, resetText, tightest } from "./lib/src/pc/home-line.js";
-import { accountsFromRelay, numbersAgeLine, REASON_TEXT, withShared } from "./lib/src/pc/relay-usage.js";
+import { nameOf, numbersAgeLine, REASON_TEXT, rowsFromRelay } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey } from "./lib/src/render/theme.js";
 
-type Relayed = Awaited<ReturnType<typeof accountsFromRelay>>[number];
-type Row = Relayed & { readonly shares: readonly Relayed[] };
-
-const nameOf = ({ nickname, number }: Relayed): string => nickname || String(number);
-
-function titleOf(usage: Row, several: boolean): string {
-	const which = several ? usage.shares.map(nameOf) : [usage.nickname].filter((name) => name !== "");
-	return [usage.quota?.label || usage.label || usage.provider, ...which].join(" · ");
-}
+type Row = Awaited<ReturnType<typeof rowsFromRelay>>[number];
+type Relayed = Row["shares"][number];
 
 /** The name the relay gives this account's entry in Pi Roam's model list (pc-tenant modelsjson.go, accountName). */
 function modelNameOf({ id, provider, label, nickname, number }: Relayed): string {
@@ -36,7 +29,7 @@ function topOf({ id, provider, quota }: Relayed) {
 	return closest === null || left === undefined ? {} : { top: { label: closest.label, ...left, reset: resetText(closest) } };
 }
 
-function drawn(usage: Row, title: string): AccountUsage {
+function drawn(usage: Row): AccountUsage {
 	const quota = usage.quota;
 	const failed = quota !== null && !quota.ok ? (quota.error ?? "Usage could not be read.") : "";
 	const reason = usage.reason === "" ? "" : ((REASON_TEXT as Record<string, string>)[usage.reason] ?? usage.reason);
@@ -44,7 +37,7 @@ function drawn(usage: Row, title: string): AccountUsage {
 	const age = usage.reason === "unanswered" && quota !== null ? numbersAgeLine(usage.fetchedAt) : "";
 	return {
 		id: usage.id,
-		title,
+		title: usage.title,
 		provider: quota?.label || usage.label || usage.provider,
 		name: usage.shares.length > 1 ? usage.shares.map(nameOf).join(" · ") : usage.nickname || `Account ${usage.number}`,
 		plan: quota?.plan ?? "",
@@ -63,11 +56,6 @@ function drawn(usage: Row, title: string): AccountUsage {
 }
 
 export async function answerOf(relayed: unknown): Promise<UsageAnswer> {
-	const read = await accountsFromRelay(relayed);
-	const held = new Map<string, number>();
-	for (const { provider } of read) held.set(provider, (held.get(provider) ?? 0) + 1);
-	return {
-		accounts: withShared(read, nameOf).map((usage) => drawn(usage, titleOf(usage, (held.get(usage.provider) ?? 0) > 1))),
-		problem: read.length === 0 ? "No account is connected yet." : "",
-	};
+	const rows = await rowsFromRelay(relayed);
+	return { accounts: rows.map(drawn), problem: rows.length === 0 ? "No account is connected yet." : "" };
 }
