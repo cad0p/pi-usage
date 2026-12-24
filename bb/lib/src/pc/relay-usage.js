@@ -42,7 +42,7 @@ export const RELAY_USAGE_VERSION = 1;
  * Relay row id -> the pi-usage provider that parses it. A row not named here
  * has no usage read: the panel shows the relay's own figures for it.
  */
-const ROWS = {
+export const ROWS = {
   anthropic: { label: "Claude", fetchQuota: claudeQuota },
   "openai-codex": { label: "ChatGPT", fetchQuota: codexQuota },
   "github-copilot": { label: "GitHub Copilot", fetchQuota: copilotQuota },
