@@ -95,12 +95,12 @@ function Account({ account }: { readonly account: AccountUsage }) {
 	);
 }
 
-/** `/usage` in the message box's `/` list. */
+/** `/usage` in the message box's `/` list. The space after a pick closes the list, as Pi Roam's own `/compact ` does. */
 function UsageSource({ query, report }: TextSourceProps) {
 	useEffect(() => {
 		const score = rankLabel(query, NAME);
 		const hint = "How much of each account is used, and when it resets";
-		report({ query, items: score > 0 ? [{ key: NAME, label: NAME, hint, score, insert: `/${NAME}` }] : [], done: true });
+		report({ query, items: score > 0 ? [{ key: NAME, label: NAME, hint, score, insert: `/${NAME} ` }] : [], done: true });
 	}, [query, report]);
 	return null;
 }
