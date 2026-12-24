@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Copy the modules the piercloud bb and Pi Roam halves need into bb/lib/ and roam/lib/, byte for byte.
+// Copy the modules the piercloud bb and Pi Roam halves need into bb/lib/ and roam/lib/, byte for byte
+// (but for the one in `own` below).
 //
 // bb installs a path plugin by copying its directory and bundling it, so bb/
 // cannot import ../src: the copy would not carry it. This script walks the
@@ -13,6 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entries = ["src/pc/relay-usage.js", "src/pc/relay-read.js", "src/pc/home-line.js", "src/model.js"];
+// The one module a half brings itself, because its host refuses the shared one's bytes.
+const own = { roam: { "src/package-version.js": "roam/package-version.js" } };
 const check = process.argv.includes("--check");
 
 const seen = new Set();
@@ -40,10 +43,11 @@ for (const half of ["bb", "roam"]) {
     const rel = relative(root, file);
     const dest = join(lib, rel);
     wanted.add(dest);
-    const bytes = readFileSync(file);
+    const source = own[half]?.[rel] ?? rel;
+    const bytes = readFileSync(join(root, source));
     if (check) {
       if (!existsSync(dest) || !readFileSync(dest).equals(bytes)) {
-        console.error("drift: " + half + "/lib/" + rel + " differs from " + rel);
+        console.error("drift: " + half + "/lib/" + rel + " differs from " + source);
         drift++;
       }
       continue;
