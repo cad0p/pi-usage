@@ -16,9 +16,12 @@
  *     version: 1,
  *     provider: "anthropic", label: "Anthropic", kind: "subscription" | "key" | "",
  *     account: "a@b.c"            // admin socket only; "" on the model socket
- *     reason: "" | "none" | "not_offered" | "rebind" | "expired" | "unsupported",
+ *     reason: "" | "none" | "not_offered" | "rebind" | "expired" | "unsupported" | "unanswered"
+ *             | "store",   // the relay could not READ its store: not "none", and not this page's news
  *     fetched_at: RFC 3339,
  *     reads: { usage | subscription | budget: { status: 200, body: {...} } },
+ *     last_reads: { ... },        // only with reason "unanswered": the numbers that last landed
+ *     last_fetched_at: RFC 3339,  // when those numbers were read (their age)
  *     relay: { requests: { "pc-agentd": 12 }, last_upstream_status: 200 }
  *   }
  *
@@ -94,7 +97,8 @@ export function replayFetch(reads) {
  * @property {string} kind            "subscription", "key" or "".
  * @property {string} account         Display identity ("" on the model socket).
  * @property {string} reason          Why there is no quota ("" when there is).
- * @property {string | null} fetchedAt
+ * @property {string | null} fetchedAt When the numbers drawn were read: fetched_at, or
+ *                                     last_fetched_at for an unanswered provider's last ones.
  * @property {number} calls           Model calls the relay has served since it started.
  * @property {Record<string, number>} callsBy
  * @property {number} lastStatus      The provider's last answer status (0 = none yet).
@@ -137,8 +141,18 @@ export async function quotaFromRelay(answer, options = {}) {
     return out;
   }
   const row = ROWS[provider];
-  if (!row || out.reason !== "") return out;
-  const reads = record(root.reads) ?? {};
+  // A PROVIDER THAT DID NOT ANSWER STILL SHOWS WHAT IT HAD. The relay answers the
+  // numbers of the last read that landed beside reason "unanswered"
+  // (last_reads/last_fetched_at), so the row a person reads says both things: its
+  // provider did not answer, and these are the numbers from then. One silent
+  // provider therefore costs its own row and never the page.
+  const stale = out.reason === "unanswered" ? record(root.last_reads) : null;
+  // An unanswered provider's numbers are dated by when THE NUMBERS were read, and a
+  // row that never had any is dated by nothing: the age sentence beside it would be
+  // the age of an attempt nobody is looking at.
+  if (out.reason === "unanswered") out.fetchedAt = stale && typeof root.last_fetched_at === "string" ? root.last_fetched_at : null;
+  if (!row || (out.reason !== "" && !stale)) return out;
+  const reads = stale ?? record(root.reads) ?? {};
   const credential = {
     label: row.label,
     source: "pc-model-relay",
@@ -196,14 +210,48 @@ export async function accountsFromRelay(answer, options = {}) {
 
 /** Tenant-facing words for a reason. */
 export const REASON_TEXT = {
+  // A STORE THE RELAY COULD NOT READ IS NOT "NO MODEL CHOSEN" (fault 312-A, main 2026-12-24,
+  // tenant test). MEASURED: the machine restarted at 10:24:01Z and was unlocked at 10:24:2xZ;
+  // the relay started at 10:24:24Z, before OpenBao answered, and at 10:25:47Z its usage answer
+  // still said reason "none" over the empty snapshot of that first read — so this card said
+  // "No model is chosen yet" over a slice that held the key and, a minute later, chose a model
+  // by itself. The relay names that state "store" beside store_ok=false (serveRows' own word),
+  // and the card says the wait instead of the gap.
+  store: "Your piercloud is still reading its model settings.",
   none: "No model is chosen yet.",
   not_offered: "The chosen provider is not offered here any more.",
   rebind: "The provider's address changed; enter the key or sign in again.",
   expired: "The sign-in expired; sign in again.",
   unsupported: "This provider reports no usage.",
+  // The provider ran out of the relay's own bound (usageCallBudget): the relay
+  // answered, that one provider did not, and the row says so instead of the page
+  // saying the relay is down. The numbers beside it are last_reads, with their age.
+  unanswered: "The provider did not answer in time.",
   unreadable: "The relay's usage answer could not be read.",
   unreachable: "The model relay is not answering.",
 };
+
+/**
+ * How old numbers are, in the words the row says them in: "Numbers from just now.",
+ * "Numbers from 6 minutes ago.", "Numbers from 2 hours ago." — and "" when there is
+ * no time to tell (an older relay, an empty fetched_at).
+ *
+ * @param {string | null} fetchedAt the age's own date, RFC 3339
+ * @param {number} [now]
+ * @returns {string}
+ */
+export function numbersAgeLine(fetchedAt, now = Date.now()) {
+  const at = typeof fetchedAt === "string" ? Date.parse(fetchedAt) : NaN;
+  if (!Number.isFinite(at)) return "";
+  const seconds = Math.max(0, Math.round((now - at) / 1000));
+  if (seconds < 60) return "Numbers from just now.";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `Numbers from ${minutes} minute${minutes === 1 ? "" : "s"} ago.`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `Numbers from ${hours} hour${hours === 1 ? "" : "s"} ago.`;
+  const days = Math.round(hours / 24);
+  return `Numbers from ${days} day${days === 1 ? "" : "s"} ago.`;
+}
 
 /**
  * One plain-text summary, for the agent's tool and for logs.
@@ -219,7 +267,11 @@ export function usageText(usage) {
   lines.push(`Model calls through the relay since it started: ${usage.calls}${usage.lastStatus ? ` (last answer HTTP ${usage.lastStatus})` : ""}`);
   if (usage.reason) {
     lines.push(REASON_TEXT[usage.reason] ?? usage.reason);
-    return lines.join("\n");
+    // A provider that did not answer still has its last known numbers, and they
+    // are printed with their age: the same two sentences the page's row carries.
+    if (usage.reason !== "unanswered" || !usage.quota) return lines.join("\n");
+    const age = numbersAgeLine(usage.fetchedAt);
+    if (age) lines.push(age);
   }
   const quota = usage.quota;
   if (!quota) return lines.join("\n");

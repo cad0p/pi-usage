@@ -1,4 +1,4 @@
-/* The usage sheet: one section per account. Elanor's tokens only. */
+/* The usage: the sheet, the side panel's section and the ring. Elanor's tokens only. */
 .accounts {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-large);
@@ -37,4 +37,251 @@
 .bad {
 	composes: quiet;
 	color: var(--semantic-color-text-negative);
+}
+
+/* The same account in the side panel: the rows' small type, and closer together. */
+.narrow .window {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.narrow .title {
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.narrow .line {
+	column-gap: var(--semantic-dimension-space-gap-small);
+	row-gap: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The ring: a round meter. Green, yellow and red are Elanor's own, by the pi CLI's rule (contract.ts, Tone). */
+.ring {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	fill: none;
+	stroke-width: 3;
+}
+
+.ringTrack {
+	stroke: var(--semantic-color-background-fill-secondary);
+}
+
+.ringFill {
+	stroke: var(--tone);
+	transform: rotate(-90deg);
+	transform-origin: center;
+}
+
+.ringOthers {
+	fill: var(--semantic-color-icon-positive);
+}
+
+.ring,
+.bar {
+	--tone: var(--semantic-color-icon-positive);
+}
+
+.ring[data-tone="warn"],
+.bar[data-tone="warn"] {
+	--tone: var(--semantic-color-border-warning);
+}
+
+.ring[data-tone="danger"],
+.bar[data-tone="danger"] {
+	--tone: var(--semantic-color-border-negative);
+}
+
+.bar {
+	background: var(--tone);
+}
+
+/* Nothing left would be an empty ring: its track says so. */
+.ring[data-tone="danger"] .ringTrack {
+	stroke: color-mix(in srgb, var(--tone) 30%, transparent);
+}
+
+.here {
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.ring[data-tone="none"] .ringTrack {
+	stroke-dasharray: 6 6.5;
+	stroke: var(--semantic-color-icon-secondary);
+	stroke-width: 1.5;
+}
+
+@media (forced-colors: active) {
+	.ring .ringTrack {
+		stroke: CanvasText;
+		stroke-width: 1;
+	}
+
+	.ring .ringFill {
+		stroke: Highlight;
+	}
+}
+
+/* The section stays at the bottom of the panel's list while the chats scroll under it. */
+.section {
+	margin-inline: calc(-1 * var(--rail-inset, 0px));
+	padding-inline: var(--rail-inset, 0px);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+/* With few chats too: the list's own boxes fill the panel and the section goes to their end. If Pi Roam nests them another
+   way one day, the section sits right under the last chat instead. */
+div:has(> nav > div > section > .section) {
+	display: flex;
+	flex-direction: column;
+}
+
+/* In the drawer that box is already as tall as the room above the bottom row. */
+@media (width >= 48rem) {
+	div:has(> nav > div > section > .section) {
+		min-block-size: 100%;
+	}
+}
+
+nav:has(> div > section > .section),
+div:has(> section > .section) {
+	flex: 1 0 auto;
+}
+
+section:has(> .section) {
+	margin-block-start: auto;
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 2;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	text-align: start;
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.foldName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.foldEnd {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.foldText {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.foldMore {
+	flex-basis: 100%;
+	white-space: normal;
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.chevron {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+	rotate: 180deg;
+}
+
+.fold[aria-expanded="true"] .chevron {
+	rotate: 0deg;
+}
+
+.chevron > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* Three accounts of two windows fit a phone; more scroll here, and the chats keep the rest. */
+.list {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-block-size: 44dvb;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
+}
+
+/* A provider with many accounts. Its line opens downwards, so its arrow points down until it is open. */
+.many {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.manyFold {
+	padding-inline: 0;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	color: var(--semantic-color-text-primary);
+}
+
+.manyFold .foldEnd {
+	color: var(--semantic-color-text-secondary);
+}
+
+.manyFold .chevron {
+	rotate: 0deg;
+}
+
+.manyFold[aria-expanded="true"] .chevron {
+	rotate: 180deg;
+}
+
+.one {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.oneNote {
+	flex-basis: 100%;
+	padding-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.one .foldEnd {
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (width < 48rem) {
+	.fold {
+		font: var(--semantic-typography-ui-primary);
+	}
+
+	.foldEnd {
+		font: var(--semantic-typography-ui-secondary);
+		font-variant-numeric: tabular-nums;
+	}
 }
