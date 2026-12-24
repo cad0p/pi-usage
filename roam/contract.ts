@@ -17,6 +17,16 @@ const Account = obj({ id: str(), title: str(), plan: str(), windows: arr(Window)
 /** One account as the page draws it. `note` is a sentence or empty; `bad` is true when it is a failure. */
 export type AccountUsage = Static<typeof Account>;
 
+/** The window closest to its limit, over every account. */
+const Top = obj({ account: str(), label: str(), used: Percent, reset: str() });
+
+export type Tightest = Static<typeof Top>;
+
+/** `tightest` is absent when no account reports a percentage. */
+const Answer = obj({ accounts: arr(Account), tightest: opt(Top), problem: str() });
+
+export type UsageAnswer = Static<typeof Answer>;
+
 /** Owners only (server.ts): the accounts are theirs. */
 export const Usage = usagePlugin.remote("usage", {
 	version: 1,
@@ -26,6 +36,6 @@ export const Usage = usagePlugin.remote("usage", {
 	state: {},
 	methods: {
 		/** `fresh` asks the providers again; otherwise an answer the relay made in the last minute is good enough. */
-		read: method(obj({ fresh: bool() }), obj({ accounts: arr(Account), problem: str() })),
+		read: method(obj({ fresh: bool() }), Answer),
 	},
 });

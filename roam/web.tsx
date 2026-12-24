@@ -1,14 +1,35 @@
-// The page half: /usage as the pi CLI has it. It opens over whatever is on the screen, from the message box, from the
-// box's / list and from the command menu, and closes with Escape or Back.
-import { Button, Meter } from "@earendil-works/elanor-react";
+// The page half: the usage in the side panel (look.ts says how), and /usage as the pi CLI has it. That one opens over
+// whatever is on the screen, from the message box, from the box's / list and from the command menu, and closes with
+// Escape or Back.
+import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
-import { type Command, command, pageHold, SheetFrame, useAction, useCommand, useHeld, useSheet } from "@earendil-works/pi-roam/v1/web";
+import {
+	type Command,
+	Components,
+	command,
+	componentOf,
+	pageHold,
+	SheetFrame,
+	useAction,
+	useCommand,
+	useHeld,
+	useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { CodingRailSections, RailFootView } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState } from "react";
-import { type AccountUsage, Usage } from "./contract.ts";
+import { useCallback, useEffect } from "react";
+import { Account, sentenceOf } from "./accounts.tsx";
+import { Usage } from "./contract.ts";
+import { Foot } from "./foot.tsx";
+import { publish, sheet as opener, useLatest } from "./latest.ts";
+import { LOOK } from "./look.ts";
 import { messages, usagePlugin } from "./plugin.ts";
+import { UsageSection } from "./section.tsx";
 import styles from "./usage.module.css";
+
+/** How often the numbers are read again while the page shows. The relay asks the providers at most once a minute. */
+const AGAIN_MS = 5 * 60_000;
 
 const NAME = "usage";
 const SHEET = "usage";
@@ -25,73 +46,74 @@ const OpenUsage: Command = { id: usagePlugin.id("open"), title: messages.message
 function UsageHold() {
 	const sheet = useSheet();
 	const { open } = sheet;
+	const reading = useReading();
 	useCommand(OpenUsage, () => open(SHEET));
 	useEffect(() => {
 		const page = globalThis as { [COMMANDS]?: Commands };
 		const commands = (page[COMMANDS] ??= new Map());
 		const run = () => open(SHEET);
 		commands.set(NAME, run);
+		opener.open = run;
 		return () => {
 			if (commands.get(NAME) === run) commands.delete(NAME);
 		};
 	}, [open]);
 	return sheet.isOpen(SHEET) ? (
 		<SheetFrame onClose={sheet.close} title="Usage">
-			<Accounts />
+			<Accounts {...reading} />
 		</SheetFrame>
 	) : null;
 }
 
-function Accounts() {
+type Reading = { readonly read: (fresh: boolean) => void; readonly pending: boolean; readonly error: string | undefined };
+
+/** Reads the usage for the whole page: at the start, every few minutes while the page shows, and when it shows again. */
+function useReading(): Reading {
 	const hold = useHeld(Usage, {}, []);
 	const usage = hold.kind === "ready" ? hold.held.plain : undefined;
-	const [found, setFound] = useState<{ readonly accounts: readonly AccountUsage[]; readonly problem: string }>();
+	const refused = hold.kind !== "ready" && hold.kind !== "loading";
 	const { run, pending, error } = useAction();
+	const read = useCallback(
+		(fresh: boolean) => {
+			if (usage !== undefined) void run(async (ctx) => publish({ found: await usage.read({ fresh }, ctx) }));
+		},
+		[usage, run],
+	);
+	useEffect(() => publish({ allowed: !refused }), [refused]);
 	useEffect(() => {
-		if (usage !== undefined) void run(async (ctx) => setFound(await usage.read({ fresh: false }, ctx)));
-	}, [usage, run]);
-	if (hold.kind !== "ready" && hold.kind !== "loading")
-		return <p className={styles.quiet}>Only the owner of this piercloud can see the usage.</p>;
+		const again = () => {
+			if (document.visibilityState === "visible") read(false);
+		};
+		again();
+		const timer = setInterval(again, AGAIN_MS);
+		document.addEventListener("visibilitychange", again);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", again);
+		};
+	}, [read]);
+	return { read, pending, error };
+}
+
+function Accounts({ read, pending, error }: Reading) {
+	const { allowed, found } = useLatest();
+	useEffect(() => read(false), [read]);
+	if (!allowed) return <p className={styles.quiet}>Only the owner of this piercloud can see the usage.</p>;
 	return (
 		<div className={styles.accounts} data-pc-usage="">
 			{error === undefined ? null : <p className={styles.bad}>{error}</p>}
-			{found === undefined && error === undefined ? <p className={styles.quiet}>Reading your usage…</p> : null}
-			{found?.problem ? <p className={styles.quiet}>{found.problem}</p> : null}
+			{(found === undefined && error === undefined) || found?.problem ? <p className={styles.quiet}>{sentenceOf(found)}</p> : null}
 			{found?.accounts.map((account) => (
 				<Account account={account} key={account.id} />
 			))}
-			{usage === undefined || (found === undefined && error === undefined) ? null : (
+			{found === undefined && error === undefined ? null : (
 				<div>
-					<Button disabled={pending} onClick={() => void run(async (ctx) => setFound(await usage.read({ fresh: true }, ctx)))}>
+					<Button disabled={pending} onClick={() => read(true)}>
 						Refresh
 					</Button>
 				</div>
 			)}
 		</div>
-	);
-}
-
-function Account({ account }: { readonly account: AccountUsage }) {
-	return (
-		<section aria-label={account.title} className={styles.account} data-pc-usage-account={account.id}>
-			<h3 className={styles.title}>{account.plan === "" ? account.title : `${account.title} · ${account.plan}`}</h3>
-			{account.windows.map(({ id, label, used, text }) => (
-				<div className={styles.window} key={id}>
-					<div className={styles.line}>
-						<span>{label}</span>
-						<span>{text}</span>
-					</div>
-					{used === undefined ? null : (
-						<Meter.Root aria-label={label} semantic={used >= 90 ? "negative" : used >= 80 ? "warning" : "neutral"} value={Math.min(100, used)}>
-							<Meter.Track>
-								<Meter.Indicator />
-							</Meter.Track>
-						</Meter.Root>
-					)}
-				</div>
-			))}
-			{account.note === "" ? null : <p className={account.bad ? styles.bad : styles.quiet}>{account.note}</p>}
-		</section>
 	);
 }
 
@@ -109,6 +131,9 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, OpenUsage);
 	pageHold(self, UsageHold);
+	if (LOOK === "section")
+		self.contribute(CodingRailSections, [{ slot: "body", part: usagePlugin.id("section"), order: 90, component: UsageSection }]);
+	else self.contribute(Components, [componentOf(RailFootView, Foot, { replaces: true })]);
 	composerPart(self, {
 		slot: "suggestions",
 		part: usagePlugin.id("command"),

@@ -8,6 +8,13 @@ export const usagePlugin = plugin("pc.usage");
 export const messages = usagePlugin.messages({
 	en: {
 		Usage: "Usage",
+		Home: "Home",
+		"Expand sidebar": "Expand sidebar",
+		"Collapse sidebar": "Collapse sidebar",
+		Settings: "Settings",
+		"Show content": "Show content",
+		"Show all things": "Show all things",
+		"Hide things": "Hide things",
 		"How much of each account is used, and when it resets": "How much of each account is used, and when it resets",
 	},
 });

@@ -1,0 +1,123 @@
+/* The panel's bottom row, measured as Pi Roam's own (plugins/coding/coding.module.css, rail.module.css). The insets
+ * come from the panel or the phone's drawer around it. Elanor's tokens only. */
+.foot {
+	--foot-inset: calc(var(--rail-inset) - (var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) / 2);
+	--foot-start: calc(var(--foot-inset) + var(--rail-row-start));
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+
+	flex: none;
+	justify-content: flex-end;
+	padding-block: var(--semantic-dimension-space-padding-x-large) 0;
+	padding-inline: var(--foot-start) calc(var(--foot-inset) + var(--rail-row-end));
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.foot[data-frame="compact"] {
+	padding-inline-end: var(--foot-start);
+}
+
+.foot[data-frame="drawer"] {
+	flex-wrap: wrap;
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+	padding-inline: calc(var(--foot-inset) + var(--rail-row-end))
+		calc(var(--rail-inset) + var(--semantic-dimension-space-gap-small));
+}
+
+/* The usage above the row: the row's own line stays between them. */
+.above {
+	flex: none;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	padding-inline: var(--rail-inset);
+}
+
+.foot > [data-icon-button]::before {
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+}
+
+.foot > [data-icon-button][aria-pressed="true"]::before {
+	border: var(--semantic-dimension-border-width-default) solid var(--toggle-edge, transparent);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+@media (prefers-contrast: more) {
+	.foot > [aria-pressed="true"] {
+		--toggle-edge: var(--semantic-color-border-primary);
+	}
+}
+
+@media (forced-colors: active) {
+	.foot > [aria-pressed="true"] {
+		--toggle-edge: Highlight;
+	}
+}
+
+@media (width < 48rem) {
+	.foot > [data-icon-button] {
+		block-size: var(--semantic-dimension-size-medium);
+		inline-size: var(--semantic-dimension-size-medium);
+	}
+}
+
+.mark,
+.collapse {
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+}
+
+.mark {
+	display: grid;
+	place-items: center;
+	flex: none;
+	color: var(--semantic-color-icon-primary);
+}
+
+.mark > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.collapse {
+	margin: 0;
+}
+
+.foot[data-frame="sidebar"] .collapse {
+	margin-inline-start: calc(var(--semantic-dimension-space-gap-medium) - var(--semantic-dimension-space-gap-small));
+	margin-inline-end: auto;
+}
+
+.foot[data-frame="drawer"] .mark {
+	margin-inline-end: auto;
+}
+
+.foot[data-frame="compact"] .mark {
+	margin-block-start: calc(var(--semantic-dimension-space-gap-medium) - var(--semantic-dimension-space-gap-small));
+}
+
+.collapse[aria-expanded="false"]:not(:active) {
+	background: var(--semantic-color-background-fill-ghost-neutral);
+}
+
+@media (hover: hover) {
+	.collapse[aria-expanded="false"]:hover:not(:active) {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.inbox {
+	position: relative;
+	display: inline-flex;
+}
+
+.dot {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-border-width-small);
+	inset-inline-end: var(--semantic-dimension-border-width-small);
+	inline-size: var(--semantic-dimension-space-padding-small);
+	block-size: var(--semantic-dimension-space-padding-small);
+	border-radius: 1em;
+	background: var(--semantic-color-icon-information);
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
+	pointer-events: none;
+}

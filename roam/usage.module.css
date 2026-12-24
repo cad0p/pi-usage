@@ -1,4 +1,4 @@
-/* The usage sheet: one section per account. Elanor's tokens only. */
+/* The usage: the sheet, the side panel's section and the ring. Elanor's tokens only. */
 .accounts {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-large);
@@ -37,4 +37,147 @@
 .bad {
 	composes: quiet;
 	color: var(--semantic-color-text-negative);
+}
+
+/* The same account in the side panel: the rows' small type, and closer together. */
+.narrow .window {
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.narrow .title {
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.narrow .line {
+	column-gap: var(--semantic-dimension-space-gap-small);
+	row-gap: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The ring: Elanor's Meter, round. Its colours are the Meter's (elanor-react, meter.module.css). */
+.ring {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	fill: none;
+	stroke-width: 3;
+}
+
+.ringTrack {
+	stroke: var(--semantic-color-background-fill-secondary);
+}
+
+.ringFill {
+	stroke: var(--semantic-color-background-fill-data-viz-100);
+	transform: rotate(-90deg);
+	transform-origin: center;
+}
+
+.ring[data-semantic="warning"] .ringFill {
+	stroke: var(--semantic-color-border-warning);
+}
+
+.ring[data-semantic="negative"] .ringFill {
+	stroke: var(--semantic-color-border-negative);
+}
+
+.ring[data-semantic="none"] .ringTrack {
+	stroke-dasharray: 6 6.5;
+	stroke: var(--semantic-color-icon-secondary);
+	stroke-width: 1.5;
+}
+
+@media (forced-colors: active) {
+	.ring .ringTrack {
+		stroke: CanvasText;
+		stroke-width: 1;
+	}
+
+	.ring .ringFill {
+		stroke: Highlight;
+	}
+}
+
+/* The section stays at the bottom of the panel's list while the chats scroll under it. */
+.section {
+	margin-inline: calc(-1 * var(--rail-inset, 0px));
+	padding-inline: var(--rail-inset, 0px);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+section:has(> .section) {
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 2;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	text-align: start;
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.foldName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.foldEnd {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+	rotate: 180deg;
+}
+
+.fold[aria-expanded="true"] .chevron {
+	rotate: 0deg;
+}
+
+.chevron > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* Three accounts of two windows fit a phone; more scroll here, and the chats keep the rest. */
+.list {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	max-block-size: 40dvb;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
+}
+
+@media (width < 48rem) {
+	.fold {
+		font: var(--semantic-typography-ui-primary);
+	}
+
+	.foldEnd {
+		font: var(--semantic-typography-ui-secondary);
+		font-variant-numeric: tabular-nums;
+	}
 }
