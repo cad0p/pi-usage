@@ -135,7 +135,27 @@
 	background: var(--semantic-color-background-canvas);
 }
 
+/* With few chats too: the list's own boxes fill the panel and the section goes to their end. If Pi Roam nests them another
+   way one day, the section sits right under the last chat instead. */
+div:has(> nav > div > section > .section) {
+	display: flex;
+	flex-direction: column;
+}
+
+/* In the drawer that box is already as tall as the room above the bottom row. */
+@media (width >= 48rem) {
+	div:has(> nav > div > section > .section) {
+		min-block-size: 100%;
+	}
+}
+
+nav:has(> div > section > .section),
+div:has(> section > .section) {
+	flex: 1 0 auto;
+}
+
 section:has(> .section) {
+	margin-block-start: auto;
 	position: sticky;
 	inset-block-end: 0;
 	z-index: 2;
