@@ -62,6 +62,7 @@ async function bodyOf(response) {
  * @property {string} label     What the model list calls the provider.
  * @property {"key" | "subscription"} kind
  * @property {string} standIn
+ * @property {string} [version]  Another one once the account has another key, where `standIn` is a placeholder.
  */
 
 /**
@@ -147,7 +148,7 @@ export function joined(root, entries) {
  * @param {{ fetchFn?: Parameters<typeof readsOf>[1], now?: () => number, timeoutMs?: number }} [options]
  */
 export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS } = {}) {
-  /** @type {Map<string, { standIn: string, at: number, keep: number, last?: { reads: object, at: number }, answer: Promise<object> }>} */
+  /** @type {Map<string, { key: string, at: number, keep: number, last?: { reads: object, at: number }, answer: Promise<object> }>} */
   const kept = new Map();
 
   /** @param {GateAccount} account */
@@ -171,10 +172,11 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
   /** @param {GateAccount} account */
   function answerOf(account, fresh) {
     const before = kept.get(account.id);
-    const same = before?.standIn === account.standIn ? before : undefined;
+    const key = account.version ?? account.standIn;
+    const same = before?.key === key ? before : undefined;
     const age = same === undefined ? Infinity : now() - same.at;
     if (same !== undefined && age < (fresh ? Math.min(FORCED_MS, same.keep) : same.keep)) return same.answer;
-    const entry = { standIn: account.standIn, at: now(), keep: KEPT_MS, last: same?.last, answer: /** @type {any} */ (undefined) };
+    const entry = { key, at: now(), keep: KEPT_MS, last: same?.last, answer: /** @type {any} */ (undefined) };
     entry.answer = ask(account, entry);
     kept.set(account.id, entry);
     return entry.answer;

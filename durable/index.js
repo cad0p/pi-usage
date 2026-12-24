@@ -27,9 +27,9 @@ export default function piUsage(host) {
   const log = typeof host?.log === "function" ? host.log : () => undefined;
   const withGate = gateUsage({ fetchFn: (url, init, { id }) => host.gate.read(id, url, init) });
   const onGate = () =>
-    (host?.gate?.accounts() ?? []).map(({ id, provider, kind, placeholder }) => {
+    (host?.gate?.accounts() ?? []).map(({ id, provider, kind, placeholder, version }) => {
       const words = wordsOf(id, provider, ROWS[provider]?.label);
-      return { id, slot: provider, ...words, kind, standIn: placeholder };
+      return { id, slot: provider, ...words, kind, standIn: placeholder, version };
     });
   host?.serveUsage?.((fresh) => withGate(undefined, onGate(), fresh));
   return {

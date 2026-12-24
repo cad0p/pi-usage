@@ -1,10 +1,11 @@
 /**
  * pi-usage inside a piercloud slice: quota from pc-model-relay's usage read.
  *
- * In a slice nothing outside pc-model-relay ever holds a model credential: the
- * API key or the subscription sign-in (Claude, ChatGPT, GitHub Copilot) lives
- * in the slice's OpenBao, and the relay is its only reader. So the relay makes
- * the provider's usage request itself, with a code-constant URL per row, and
+ * For an account on the model relay, only pc-model-relay reads the credential:
+ * the API key or the subscription sign-in (Claude, ChatGPT, GitHub Copilot)
+ * lives in the slice's OpenBao. So the relay makes the provider's usage request
+ * itself (an account on the secret gate is asked by gate-usage.js, which answers
+ * in the same shape), with a code-constant URL per row, and
  * answers a filtered copy of the provider's JSON: numbers, booleans and short
  * strings under names that are not credential-shaped. This module turns that
  * answer into pi-usage's own QuotaResult by running the SAME provider parsers

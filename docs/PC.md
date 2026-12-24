@@ -19,7 +19,7 @@ Every calver release `v<version>` gets a sibling release `pc-v<version>` at the 
 
 ## Where the numbers come from
 
-In a slice, nothing outside **pc-model-relay** ever holds a model credential. The credential is whatever the tenant gave the relay: an API key pasted in Settings, Model, or a provider sign-in from the "Which AI do you already use?" step (Claude Pro/Max, ChatGPT Plus/Pro, GitHub Copilot). Either way it lives in the slice's OpenBao record `secret/pc-tenant/models/active`, and the relay is its only reader.
+An account is either on **pc-model-relay** or behind the secret gate (below). Whichever has it is the only one that holds its credential; no page, app or agent does. On the relay, the credential is whatever the tenant gave it: an API key pasted in Settings, Model, or a provider sign-in from the "Which AI do you already use?" step (Claude Pro/Max, ChatGPT Plus/Pro, GitHub Copilot). Either way it lives in the slice's OpenBao record `secret/pc-tenant/models/active`, and the relay is its only reader.
 
 So the relay makes the provider's usage request itself and answers the numbers:
 
@@ -44,7 +44,7 @@ An account that left the relay is asked about at its provider, by the laptop's o
 - **Pi Roam**: `roam/gate.ts` takes the accounts and their stand-ins from the files Pi Roam's own model calls use (`/etc/pi`).
 - **bb and the agent's tool**: the durable half asks inside pc-agentd, through `host.gate` (pc-tenant `pc-agentd/src/gateread.ts`). pc-agentd puts the stand-in in and lets a read go to the account's own provider alone. bb gets the numbers from pc-agentd's `usage` op, so pc-bb never holds a stand-in.
 
-`src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer, 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
+`src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer (30 s after a failure), 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
 
 GitHub Copilot isn't asked this way: its quota needs the long-lived GitHub token, which the gate lets out only to be traded for a short one. Without the relay it says "This provider reports no usage."
 
@@ -52,11 +52,11 @@ GitHub Copilot isn't asked this way: its quota needs the long-lived GitHub token
 
 **Assets.** The model credential (an API key, or an OAuth access + refresh token pair); the account label (an email or a GitHub login); the usage numbers.
 
-**Who holds the credential.** pc-model-relay only, as today. Neither half of this extension, nor pc-agentd, nor bb, nor the page ever receives it: there is no verb on either socket that returns it, and the usage verb adds none. The extension holds no key and reads no `auth.json`, which the extensions decision forbids in a slice.
+**Who holds the credential.** pc-model-relay for its accounts, the secret gate for its own. Neither half of this extension, nor pc-agentd, nor bb, nor the page ever receives it: there is no verb on either socket that returns it, and the usage verb adds none. The extension holds no key and reads no `auth.json`, which the extensions decision forbids in a slice.
 
-**What a request can choose.** Nothing that reaches the provider. The usage verb takes no body and one flag (`refresh=1`). The URL, the method, the headers and which credential is used are code constants per row in the relay (`agent/internal/modelrelay/usage.go`), dialled through the relay's public-address dial guard (R-PUB) with redirects refused. The usage hosts are the providers' own and are the same organisations the credential already goes to (Copilot's quota document is on `api.github.com`, which the Copilot sign-in already dials).
+**What a request can choose.** Nothing that reaches the provider. pc-agentd's `usage` op takes one flag (`fresh`), and the tool takes no input. The addresses are the ones in `src/providers/`, and pc-agentd refuses a read at any other site than the account's own provider, so the stand-in goes nowhere else. That stops mistakes, not a hostile extension: one runs as pc-agentd's own user, which can read the stand-ins (never a key). On the relay: The usage verb takes no body and one flag (`refresh=1`). The URL, the method, the headers and which credential is used are code constants per row in the relay (`agent/internal/modelrelay/usage.go`), dialled through the relay's public-address dial guard (R-PUB) with redirects refused. The usage hosts are the providers' own and are the same organisations the credential already goes to (Copilot's quota document is on `api.github.com`, which the Copilot sign-in already dials).
 
-**What leaves the relay.** The provider's JSON passes an allowlist before it is answered: only the field names pi-usage's parsers read, only numbers, booleans, null and single-line strings of at most 64 characters, to a bounded depth and width. A provider that echoes a token, an id or an email in an unlisted field or a long string has it dropped. The relay's Go tests feed it a provider answer that echoes the access token and an email and assert neither survives, and that no token reaches an answer or a log line. The relay never logs a response body: one line per read with the provider and the HTTP status text.
+**What leaves the relay, and `gate-usage.js`.** The provider's JSON passes an allowlist before it is answered: only the field names pi-usage's parsers read, only numbers, booleans, null and single-line strings of at most 64 characters, to a bounded depth and width. A provider that echoes a token, an id or an email in an unlisted field or a long string has it dropped. The relay's Go tests feed it a provider answer that echoes the access token and an email and assert neither survives, and that no token reaches an answer or a log line. The relay never logs a response body: one line per read with the provider and the HTTP status text.
 
 **Agent side.** The model socket is the side a prompt can steer. Through it an agent can learn the plan's percentages and reset times, which is the point of the tool, and nothing else: no account label, no credential, no URL. It cannot use the verb to send anything to a provider: it has no input.
 

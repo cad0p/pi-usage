@@ -65,6 +65,8 @@ test("a provider is asked once a minute, at most every 15 s by hand, and at once
   now += 61_000;
   assert.equal(await times(false), 1);
   assert.equal(await times(false, { ...mistral, standIn: "another" }), 1);
+  assert.equal(await times(false, { ...mistral, standIn: "another", version: "2" }), 1);
+  assert.equal(await times(false, { ...mistral, standIn: "another", version: "2" }), 0);
 });
 
 test("a silent provider keeps its last numbers, with their time", async () => {
