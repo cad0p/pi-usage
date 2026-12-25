@@ -217,9 +217,10 @@ function slotText(slot) {
  * Failed results and results without windows are never merged.
  *
  * @param {import("../model.js").QuotaResult[]} results  In credential order, `slot` set.
+ * @param {(slot: string | null) => string} [nameOf]  What the note calls a slot.
  * @returns {import("../model.js").QuotaResult[]}
  */
-export function mergeSharedBudgets(results) {
+export function mergeSharedBudgets(results, nameOf = slotText) {
   /** @type {Map<string, import("../model.js").QuotaResult & { sharedSlots?: Array<string | null> }>} */
   const groups = new Map();
   /** @type {import("../model.js").QuotaResult[]} */
@@ -246,7 +247,7 @@ export function mergeSharedBudgets(results) {
   for (const result of groups.values()) {
     const slots = /** @type {{ sharedSlots?: Array<string | null> }} */ (result).sharedSlots;
     if (!slots) continue;
-    const labels = slots.map(slotText);
+    const labels = slots.map(nameOf);
     const sharing = `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]} share one organisation budget`;
     result.note = result.note ? `${result.note} · ${sharing}` : sharing;
   }

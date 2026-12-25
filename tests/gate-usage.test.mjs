@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gateUsage } from "../src/pc/gate-usage.js";
-import { accountsFromRelay } from "../src/pc/relay-usage.js";
+import { accountsFromRelay, withShared } from "../src/pc/relay-usage.js";
 
 const START = Date.parse("2026-12-24T23:00:00Z");
 const mistral = { id: "mistral-2-work", slot: "mistral", number: 2, nickname: "work", label: "Mistral", kind: "key", standIn: "stand-in-m" };
@@ -114,6 +114,16 @@ test("the relay's old numbers never stand in for the gate's", async () => {
   const [entry] = (await gateUsage({ fetchFn, now: () => START, timeoutMs: 20 })({ version: 1, accounts: [old] }, [mistral])).accounts;
   assert.equal(entry.reason, "unanswered");
   assert.equal(entry.last_reads, undefined);
+});
+
+test("two keys of one organisation are one account, as in the pi CLI; other providers' equal numbers are not", async () => {
+  const { fetchFn } = site({ ...budget(41.27), "/api/oauth/usage": { five_hour: { utilization: 23.5 } } });
+  const accounts = [mistral, { ...mistral, id: "mistral-3-api", number: 3, nickname: "", standIn: "stand-in-3" }, claude, { ...claude, id: "anthropic-2", number: 2 }];
+  const read = await accountsFromRelay(await gateUsage({ fetchFn, now: () => START })(undefined, accounts), { now: START });
+  const rows = withShared(read, (one) => one.nickname || String(one.number));
+  assert.deepEqual(rows.map((row) => row.shares.map(({ id }) => id)), [["anthropic"], ["anthropic-2"], ["mistral-2-work", "mistral-3-api"]]);
+  assert.match(rows[2].quota.note, /work and 3 share one organisation budget/);
+  assert.equal(read.at(-1).quota.note?.includes("share") ?? false, false);
 });
 
 test("Pi Roam's half finds the accounts with a stand-in, under the model list's names", async () => {

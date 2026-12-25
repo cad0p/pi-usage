@@ -33,6 +33,8 @@ export function useLatest(): Latest {
 export type Shown = {
 	/** The chat's account; until Pi Roam has told it, the first that reports numbers. */
 	readonly account: AccountUsage | undefined;
+	/** The window that stops this chat. */
+	readonly top: AccountUsage["top"];
 	/** How many other accounts still have room, when this one is nearly used up; else 0. */
 	readonly others: number;
 };
@@ -47,7 +49,8 @@ export function shownOf({ found, chat }: Latest): Shown {
 	const account =
 		chat === undefined
 			? (accounts.find(({ top }) => top !== undefined) ?? accounts[0])
-			: (accounts.find(({ model }) => model === chat) ?? (accounts.length === 1 ? accounts[0] : undefined));
+			: (accounts.find(({ chats }) => chats.some(({ model }) => model === chat)) ?? (accounts.length === 1 ? accounts[0] : undefined));
+	const top = (account?.chats.find(({ model }) => model === chat) ?? account)?.top;
 	const room = accounts.filter((one) => one !== account && hasRoom(one));
-	return { account, others: account?.top?.tone === "danger" ? room.length : 0 };
+	return { account, top, others: top?.tone === "danger" ? room.length : 0 };
 }

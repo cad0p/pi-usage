@@ -27,8 +27,11 @@ const Account = obj({
 	provider: str(),
 	name: str(),
 	plan: str(),
-	/** What Pi Roam's model list calls this account (the relay names both), so a chat's account is found. */
-	model: str(),
+	/**
+	 * What Pi Roam's model list calls this account, so a chat's account is found, and the window that stops its chats.
+	 * Several when their keys share one organisation's budgets.
+	 */
+	chats: arr(obj({ model: str(), top: opt(Top) })),
 	windows: arr(Window),
 	/** Absent when the account reports no percentage. */
 	top: opt(Top),
@@ -47,7 +50,7 @@ export type UsageAnswer = Static<typeof Answer>;
 
 /** Owners only (server.ts): the accounts are theirs. */
 export const Usage = usagePlugin.remote("usage", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

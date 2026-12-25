@@ -32,7 +32,7 @@
 import { fetchQuota as claudeQuota } from "../providers/claude.js";
 import { fetchQuota as codexQuota } from "../providers/codex.js";
 import { fetchQuota as copilotQuota } from "../providers/copilot.js";
-import { fetchQuota as mistralQuota } from "../providers/mistral.js";
+import { fetchQuota as mistralQuota, mergeSharedBudgets } from "../providers/mistral.js";
 import { humanReset } from "../model.js";
 
 /** The relay answer version this module reads. */
@@ -206,6 +206,31 @@ export async function accountsFromRelay(answer, options = {}) {
       nickname: typeof entry.nickname === "string" ? entry.nickname.slice(0, 80) : "",
     })),
   );
+}
+
+/**
+ * The accounts as the pi CLI lists them: Mistral keys of one organisation are one, because its budgets are the
+ * organisation's. The first carries the row and `shares` has every account in it, itself included.
+ *
+ * @template {{ id: string, provider: string, reason: string, quota: import("../model.js").QuotaResult | null }} A
+ * @param {A[]} accounts
+ * @param {(account: A) => string} nameOf  What the row's note calls an account.
+ * @returns {(A & { shares: A[] })[]}
+ */
+export function withShared(accounts, nameOf) {
+  const by = new Map(accounts.map((account) => [account.id, account]));
+  const rows = new Map(accounts.map((account) => [account.id, { ...account, shares: [account] }]));
+  // Fresh numbers and a silent provider's old ones are not one answer.
+  for (const reason of new Set(accounts.map((account) => account.reason))) {
+    const keys = accounts.filter((account) => account.provider === "mistral" && account.reason === reason && account.quota);
+    const quotas = keys.map(({ id, quota }) => ({ .../** @type {import("../model.js").QuotaResult} */ (quota), slot: id }));
+    for (const quota of mergeSharedBudgets(quotas, (id) => nameOf(by.get(id)))) {
+      const [first, ...others] = quota.sharedSlots ?? [quota.slot];
+      rows.set(first, { ...by.get(first), quota, shares: [first, ...others].map((id) => by.get(id)) });
+      for (const id of others) rows.delete(id);
+    }
+  }
+  return [...rows.values()];
 }
 
 /** Tenant-facing words for a reason. */

@@ -68,9 +68,9 @@ export function sentenceOf(latest: Latest): string {
 	const { found } = latest;
 	if (found === undefined) return "Reading your usage…";
 	if (found.problem !== "") return found.problem;
-	const { account, others } = shownOf(latest);
+	const { account, top, others } = shownOf(latest);
 	if (account === undefined) return "This chat's account reports no usage.";
-	const { title, top, note } = account;
+	const { title, note } = account;
 	if (top === undefined) return note === "" ? `${title}: no usage limits were reported.` : note;
 	const reset = top.reset === "" ? "" : `, ${top.reset}`;
 	return `${title}: ${top.label} ${top.percent}% left${reset}. ${othersText(others)}`.trim();
@@ -78,8 +78,7 @@ export function sentenceOf(latest: Latest): string {
 
 /** A meter bent into an icon: what the open chat's account has left. The green dot: that is little, others have room. */
 export function Ring({ latest }: { readonly latest: Latest }) {
-	const { account, others } = shownOf(latest);
-	const top = account?.top;
+	const { top, others } = shownOf(latest);
 	return <Gauge others={others} percent={top?.percent} tone={latest.found === undefined ? "reading" : (top?.tone ?? "none")} />;
 }
 
