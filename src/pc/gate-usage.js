@@ -1,6 +1,7 @@
 /**
  * Plan usage asked at the provider itself, for the accounts that left the model relay. The slice's secret gate swaps the
- * account's stand-in for the key on the way out, so nothing here ever holds one.
+ * account's stand-in for the key on the way out, so nothing here ever holds one. Pi Roam asks with the stand-in itself;
+ * in pc-agentd the host puts it in (`host.gate`), and this holds a placeholder.
  *
  * It answers in the relay's own shape (relay-usage.js), with the relay's rules for how often a provider is asked, so
  * the page reads both the same way. When the relay goes, only its half of the merge goes.
@@ -61,7 +62,23 @@ async function bodyOf(response) {
  * @property {string} label     What the model list calls the provider.
  * @property {"key" | "subscription"} kind
  * @property {string} standIn
+ * @property {string} [version]  Another one once the account has another stand-in, where `standIn` is a placeholder.
  */
+
+/**
+ * The number and nickname in an account's id, and its label when the model list calls it `shown`: "Mistral (work)",
+ * "Mistral 2", or "Mistral" alone.
+ *
+ * @param {string} id
+ * @param {string} slot
+ * @param {string} [shown]
+ */
+export function wordsOf(id, slot, shown = "") {
+  const [, number, own = ""] = /^-([0-9]+)(?:-(.+))?$/.exec(id.slice(slot.length)) ?? [];
+  if (number === undefined) return { number: 1, nickname: "", label: shown || slot };
+  const [, label = shown || slot, nickname = own] = /^(.+?)(?: \(([^()]+)\)| [0-9]+)$/.exec(shown) ?? [];
+  return { number: Number(number), nickname, label };
+}
 
 /**
  * GitHub gives Copilot's quota only to the long-lived GitHub token, which the gate lets out for nothing but the trade
@@ -75,17 +92,18 @@ const asks = ({ slot }) => slot !== "github-copilot" && Object.hasOwn(ROWS, slot
  * What the provider's own reader (src/providers/) asks, kept as the relay keeps it: a status, and the body of a good one.
  *
  * @param {GateAccount} account
- * @param {typeof fetch} fetchFn
+ * @param {(url: string, init: RequestInit, account: GateAccount) => Promise<Response>} fetchFn
  * @param {number} timeoutMs
  */
-async function readsOf({ slot, kind, standIn }, fetchFn, timeoutMs) {
+async function readsOf(account, fetchFn, timeoutMs) {
+  const { slot, kind, standIn } = account;
   /** @type {Record<string, { status: number, body?: unknown }>} */
   const reads = {};
   let silent = false;
   const keeping = async (url, init) => {
     const name = readNameOf(url);
     try {
-      const response = await fetchFn(url, { ...init, redirect: "error" });
+      const response = await fetchFn(url, { ...init, redirect: "error" }, account);
       if (!response.ok) response.body?.cancel().catch(() => {});
       reads[name] = { status: response.status, ...(response.ok ? { body: await bodyOf(response) } : {}) };
     } catch {
@@ -102,12 +120,35 @@ async function readsOf({ slot, kind, standIn }, fetchFn, timeoutMs) {
 }
 
 /**
+ * The relay's answer with the gate's accounts in it: in place of the relay's entry, or added.
+ *
+ * @param {any} root  The relay's answer; undefined for a slice without one.
+ * @param {any[]} entries  The gate's accounts, answered.
+ */
+export function joined(root, entries) {
+  const theirs = Array.isArray(root?.accounts) ? root.accounts : [];
+  const held = new Map(theirs.map((entry) => [entry?.provider, entry]));
+  const ours = entries.map((entry) => {
+    const relays = held.get(entry.provider);
+    if (relays !== undefined && entry.reason === "unsupported") return relays;
+    const { number, nickname, label } = relays ?? entry;
+    return { ...entry, number, nickname, label };
+  });
+  const on = new Set(entries.map(({ provider }) => provider));
+  const all = [...theirs.filter((entry) => !on.has(entry?.provider)), ...ours];
+  // The relay's order, and the pi CLI's: by provider, then by number.
+  const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  all.sort((a, b) => order(a.slot, b.slot) || a.number - b.number || order(a.provider, b.provider));
+  return { ...root, version: RELAY_USAGE_VERSION, accounts: all };
+}
+
+/**
  * One reader for as long as the process runs: it remembers each account's last answer.
  *
- * @param {{ fetchFn?: typeof fetch, now?: () => number, timeoutMs?: number }} [options]
+ * @param {{ fetchFn?: Parameters<typeof readsOf>[1], now?: () => number, timeoutMs?: number }} [options]
  */
 export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS } = {}) {
-  /** @type {Map<string, { standIn: string, at: number, keep: number, last?: { reads: object, at: number }, answer: Promise<object> }>} */
+  /** @type {Map<string, { key: string, at: number, keep: number, last?: { reads: object, at: number }, answer: Promise<object> }>} */
   const kept = new Map();
 
   /** @param {GateAccount} account */
@@ -131,41 +172,29 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
   /** @param {GateAccount} account */
   function answerOf(account, fresh) {
     const before = kept.get(account.id);
-    const same = before?.standIn === account.standIn ? before : undefined;
+    const key = account.version ?? account.standIn;
+    const same = before?.key === key ? before : undefined;
     const age = same === undefined ? Infinity : now() - same.at;
     if (same !== undefined && age < (fresh ? Math.min(FORCED_MS, same.keep) : same.keep)) return same.answer;
-    const entry = { standIn: account.standIn, at: now(), keep: KEPT_MS, last: same?.last, answer: /** @type {any} */ (undefined) };
+    const entry = { key, at: now(), keep: KEPT_MS, last: same?.last, answer: /** @type {any} */ (undefined) };
     entry.answer = ask(account, entry);
     kept.set(account.id, entry);
     return entry.answer;
   }
 
   /**
-   * The relay's answer with the gate's accounts in it: asked here in place of the relay's entry, or added.
+   * The relay's answer with the gate's accounts asked here.
    *
    * @param {unknown} relayed  The relay's answer, or a promise of it; undefined for a slice without one.
    * @param {GateAccount[]} accounts
    * @param {boolean} [fresh]  Ask again unless the last answer is only seconds old.
    */
   return async function withGate(relayed, accounts, fresh = false) {
-    const asked = accounts.map((account) => (asks(account) ? answerOf(account, fresh) : undefined));
-    const root = /** @type {any} */ (await relayed);
-    const theirs = Array.isArray(root?.accounts) ? root.accounts : [];
-    const held = new Map(theirs.map((entry) => [entry?.provider, entry]));
-    const ours = await Promise.all(
-      accounts.map(async ({ id, slot, kind, ...ours }, at) => {
-        const relays = held.get(id);
-        const { number, nickname, label } = relays ?? ours;
-        const answer = await asked[at];
-        if (answer === undefined) return relays ?? { provider: id, slot, number, nickname, label, kind, reason: "unsupported", reads: {} };
-        return { provider: id, slot, number, nickname, label, kind, ...answer };
-      }),
-    );
-    const on = new Set(accounts.map(({ id }) => id));
-    const all = [...theirs.filter((entry) => !on.has(entry?.provider)), ...ours];
-    // The relay's order, and the pi CLI's: by provider, then by number.
-    const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-    all.sort((a, b) => order(a.slot, b.slot) || a.number - b.number || order(a.provider, b.provider));
-    return { ...root, version: RELAY_USAGE_VERSION, accounts: all };
+    const entries = accounts.map(async (account) => {
+      const { id, slot, number, nickname, label, kind } = account;
+      const answer = asks(account) ? await answerOf(account, fresh) : { reason: "unsupported", reads: {} };
+      return { provider: id, slot, number, nickname, label, kind, ...answer };
+    });
+    return joined(await relayed, await Promise.all(entries));
   };
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import piUsage from "../durable/index.js";
 import { gateUsage } from "../src/pc/gate-usage.js";
 import { accountsFromRelay, withShared } from "../src/pc/relay-usage.js";
 
@@ -64,6 +65,8 @@ test("a provider is asked once a minute, at most every 15 s by hand, and at once
   now += 61_000;
   assert.equal(await times(false), 1);
   assert.equal(await times(false, { ...mistral, standIn: "another" }), 1);
+  assert.equal(await times(false, { ...mistral, standIn: "another", version: "2" }), 1);
+  assert.equal(await times(false, { ...mistral, standIn: "another", version: "2" }), 0);
 });
 
 test("a silent provider keeps its last numbers, with their time", async () => {
@@ -147,4 +150,23 @@ test("Pi Roam's half finds the accounts with a stand-in, under the model list's 
     ["mistral-3", 3, "", "Mistral", "key", "stand-in-mistral-3"],
     ["anthropic", 1, "", "anthropic", "subscription", "sk-ant-oat01-x"],
   ]);
+});
+
+test("in pc-agentd the host does the reads, and bb's answer has every account of the gate", async () => {
+  const { asked, fetchFn } = site(budget(41));
+  let answer;
+  piUsage({
+    log: () => {},
+    gate: {
+      accounts: () => [
+        { id: "mistral-2-work", provider: "mistral", kind: "key", placeholder: "held" },
+        { id: "deepseek", provider: "deepseek", kind: "key", placeholder: "held" },
+      ],
+      read: (account, url, init) => (assert.equal(account, "mistral-2-work"), fetchFn(url, init)),
+    },
+    serveUsage: (serve) => (answer = serve),
+  });
+  const { accounts } = await answer(false);
+  assert.deepEqual(accounts.map((a) => [a.provider, a.number, a.nickname, a.label, a.reason]), [["deepseek", 1, "", "deepseek", "unsupported"], ["mistral-2-work", 2, "work", "Mistral", ""]]);
+  assert.deepEqual(new Set(asked.map(({ as }) => as)), new Set(["Bearer held"]));
 });

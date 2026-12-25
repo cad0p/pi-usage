@@ -1,22 +1,19 @@
 // pi-usage, the durable half (a piercloud slice's pc-agentd loads this file).
 //
-// One tool, provider_usage: what the slice's model costs so far. It asks
-// pc-model-relay's model socket for its reserved usage read
-// (/.pc-model-relay/usage) and parses the answer with pi-usage's own provider
-// parsers (src/pc/relay-usage.js), so the agent says the same numbers
-// the bb panel shows and the laptop's /usage would.
+// It tells how much of the plan of each account is used, twice: to the agent (the tool provider_usage) and to bb's
+// pages, which ask pc-agentd for it (the op "usage"). Both are parsed by pi-usage's own provider parsers, so they say
+// what the laptop's /usage would.
 //
-// What it holds: nothing. The relay is the slice's only reader of the model
-// credential (an API key or a Claude/ChatGPT/Copilot sign-in); it makes the
-// provider's usage request itself and answers numbers. The model socket's
-// answer carries no account label either (the agent side is the side a prompt
-// can steer), and this tool has no input that reaches the relay: it cannot
-// name a URL, a provider or a header.
+// What it holds: nothing. An account on the slice's secret gate is asked at its provider through the host
+// (host.gate), which puts the stand-in in and lets a read go to that provider alone. The others are asked by
+// pc-model-relay, over the model socket's reserved read. Neither answer has a key or an e-mail address in it, and the
+// tool takes no input, so a prompt can't name a URL, a provider or a header.
 //
 // Loaded by pc-agentd from /opt/pc-extensions/<name>/ (the release tarball's
 // root): it imports node builtins and this package's own src/ only.
 import { readRelay } from "../src/pc/relay-read.js";
-import { quotaFromRelay, usageText, REASON_TEXT } from "../src/pc/relay-usage.js";
+import { gateUsage, wordsOf } from "../src/pc/gate-usage.js";
+import { quotaFromRelay, REASON_TEXT, ROWS, rowsFromRelay, usageText } from "../src/pc/relay-usage.js";
 
 const SOCKET = process.env.PC_MODEL_RELAY_SOCKET || "/run/pc-model-relay/model.sock";
 const USAGE_PATH = "/.pc-model-relay/usage";
@@ -28,6 +25,13 @@ export function readRelayUsage(socketPath = SOCKET) {
 
 export default function piUsage(host) {
   const log = typeof host?.log === "function" ? host.log : () => undefined;
+  const withGate = gateUsage({ fetchFn: (url, init, { id }) => host.gate.read(id, url, init) });
+  const onGate = () =>
+    (host?.gate?.accounts() ?? []).map(({ id, provider, kind, placeholder, version }) => {
+      const words = wordsOf(id, provider, ROWS[provider]?.label);
+      return { id, slot: provider, ...words, kind, standIn: placeholder, version };
+    });
+  host?.serveUsage?.((fresh) => withGate(undefined, onGate(), fresh));
   return {
     name: "pi-usage",
     tools: [
@@ -35,20 +39,22 @@ export default function piUsage(host) {
         name: "provider_usage",
         description: [
           "How much of the AI subscription or the API budget behind this piercloud is used, and when it resets.",
-          "Answers the provider the model relay uses (Claude, ChatGPT, GitHub Copilot, Mistral, or an API key), its plan windows (5-hour, weekly, monthly) with the percent used and the time to reset, and the model calls the relay has served since it started.",
+          "Answers each account that reports it (Claude, ChatGPT, GitHub Copilot, Mistral): its plan windows (5-hour, weekly, monthly) with the percent used and the time to reset.",
           "Call it when the person asks about usage, quota, limits, or why a model call was refused with a rate limit. It takes no arguments and costs no model tokens.",
         ].join(" "),
         parameters: { type: "object", properties: {}, additionalProperties: false },
         async execute() {
-          let answer;
-          try {
-            answer = await readRelayUsage();
-          } catch (error) {
+          const accounts = onGate();
+          let failed = false;
+          const relayed = readRelayUsage().catch((error) => {
+            failed = true;
             log(`pi-usage: the relay usage read failed: ${error?.message ?? error}`);
-            return { output: [{ type: "text", text: REASON_TEXT.unreachable }], isError: true };
-          }
-          const usage = await quotaFromRelay(answer);
-          return { output: [{ type: "text", text: usageText(usage) }] };
+          });
+          const answer = await withGate(relayed, accounts);
+          if (failed && accounts.length === 0) return { output: [{ type: "text", text: REASON_TEXT.unreachable }], isError: true };
+          const rows = (await rowsFromRelay(answer)).filter(({ reason }) => reason !== "unsupported");
+          const said = rows.length > 0 ? rows : [await quotaFromRelay(failed ? answer.accounts[0] : answer)];
+          return { output: [{ type: "text", text: said.map(usageText).join("\n\n") }] };
         },
       },
     ],

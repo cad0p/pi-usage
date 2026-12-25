@@ -1,10 +1,11 @@
 /**
  * pi-usage inside a piercloud slice: quota from pc-model-relay's usage read.
  *
- * In a slice nothing outside pc-model-relay ever holds a model credential: the
- * API key or the subscription sign-in (Claude, ChatGPT, GitHub Copilot) lives
- * in the slice's OpenBao, and the relay is its only reader. So the relay makes
- * the provider's usage request itself, with a code-constant URL per row, and
+ * For an account on the model relay, only pc-model-relay reads the credential:
+ * the API key or the subscription sign-in (Claude, ChatGPT, GitHub Copilot)
+ * lives in the slice's OpenBao. So the relay makes the provider's usage request
+ * itself (an account on the secret gate is asked by gate-usage.js, which answers
+ * in the same shape), with a code-constant URL per row, and
  * answers a filtered copy of the provider's JSON: numbers, booleans and short
  * strings under names that are not credential-shaped. This module turns that
  * answer into pi-usage's own QuotaResult by running the SAME provider parsers
@@ -233,6 +234,23 @@ export function withShared(accounts, nameOf) {
   return [...rows.values()];
 }
 
+/** @param {{ nickname: string, number: number }} account */
+export const nameOf = ({ nickname, number }) => nickname || String(number);
+
+/**
+ * The rows a page draws, each with its title: "Mistral", and "Mistral · work" where the provider has several accounts.
+ *
+ * @param {unknown} answer
+ */
+export async function rowsFromRelay(answer) {
+  const read = await accountsFromRelay(answer);
+  return withShared(read, nameOf).map((row) => {
+    const several = read.filter(({ provider }) => provider === row.provider).length > 1;
+    const which = several ? row.shares.map(nameOf) : [row.nickname].filter((name) => name !== "");
+    return { ...row, title: [row.quota?.label || row.label || row.provider, ...which].join(" · ") };
+  });
+}
+
 /** Tenant-facing words for a reason. */
 export const REASON_TEXT = {
   // A STORE THE RELAY COULD NOT READ IS NOT "NO MODEL CHOSEN" (fault 312-A, main 2026-12-24,
@@ -279,17 +297,16 @@ export function numbersAgeLine(fetchedAt, now = Date.now()) {
 }
 
 /**
- * One plain-text summary, for the agent's tool and for logs.
+ * One plain-text summary, for the agent's tool.
  *
- * @param {RelayUsage} usage
+ * @param {RelayUsage & { title?: string }} usage
  * @returns {string}
  */
 export function usageText(usage) {
   const lines = [];
-  const who = usage.label || usage.provider || "No model";
+  const who = usage.title || usage.label || usage.provider || "No model";
   const how = usage.kind === "subscription" ? "subscription" : usage.kind === "key" ? "API key" : "";
   lines.push(`${who}${how ? ` (${how}${usage.account ? `, ${usage.account}` : ""})` : ""}`);
-  lines.push(`Model calls through the relay since it started: ${usage.calls}${usage.lastStatus ? ` (last answer HTTP ${usage.lastStatus})` : ""}`);
   if (usage.reason) {
     lines.push(REASON_TEXT[usage.reason] ?? usage.reason);
     // A provider that did not answer still has its last known numbers, and they

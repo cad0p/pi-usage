@@ -13,5 +13,5 @@
     "filesystem": "workspace",
     "secrets": "none"
   },
-  "disclosure": "Shows how much of your AI subscription or model budget is used and when it resets. Your model relay reads the numbers from your provider; this extension never sees your key or your sign-in."
+  "disclosure": "Shows how much of your AI subscription or model budget is used and when it resets. The numbers come from your provider; this extension never sees your key or your sign-in."
 }
