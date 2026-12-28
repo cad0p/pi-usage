@@ -6,9 +6,15 @@
  * It answers in the relay's own shape (relay-usage.js), with the relay's rules for how often a provider is asked, so
  * the page reads both the same way. When the relay goes, only its half of the merge goes.
  */
-import { readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./relay-usage.js";
+import { retryAfterSec } from "../http.js";
+import { passes, readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./relay-usage.js";
 
 const KEPT_MS = 60_000;
+/** The pi CLI's own times (refresh.js, backoff.js): Claude refuses a caller that asks every minute, and a provider that
+ * refused is left alone for at least five minutes, or as long as it says, up to half an hour. */
+const KEPT_CLAUDE_MS = 5 * 60_000;
+const REFUSED_MS = 5 * 60_000;
+const REFUSED_MAX_MS = 30 * 60_000;
 const KEPT_FAILED_MS = 30_000;
 const FORCED_MS = 15_000;
 /** Below the 20 s a page waits: a provider that hangs costs its own row. */
@@ -99,24 +105,26 @@ async function readsOf(account, fetchFn, timeoutMs) {
   const { slot, kind, standIn } = account;
   /** @type {Record<string, { status: number, body?: unknown }>} */
   const reads = {};
-  let silent = false;
+  let refused = 0;
   const keeping = async (url, init) => {
     const name = readNameOf(url);
     try {
       const response = await fetchFn(url, { ...init, redirect: "error" }, account);
       if (!response.ok) response.body?.cancel().catch(() => {});
+      if (response.status === 429) {
+        const wait = (retryAfterSec(response.headers) ?? 0) * 1000;
+        refused = Math.max(refused, REFUSED_MS, Math.min(wait, REFUSED_MAX_MS));
+      }
       reads[name] = { status: response.status, ...(response.ok ? { body: await bodyOf(response) } : {}) };
     } catch {
-      const late = init.signal.aborted;
-      silent ||= late;
-      reads[name] = { status: late ? 504 : 502 };
+      reads[name] = { status: init.signal.aborted ? 504 : 502 };
     }
     return replayFetch(reads)(url);
   };
   const credential = { access: standIn, key: standIn, kind: kind === "key" ? "api_key" : "oauth", source: "gate" };
   // A value the reader can't take is said when the reads are parsed again, on this account's row alone.
   await ROWS[slot].fetchQuota(/** @type {any} */ (credential), { fetchFn: /** @type {any} */ (keeping), timeoutMs }).catch(() => {});
-  return { reads, silent };
+  return { reads, refused };
 }
 
 /**
@@ -148,25 +156,22 @@ export function joined(root, entries) {
  * @param {{ fetchFn?: Parameters<typeof readsOf>[1], now?: () => number, timeoutMs?: number }} [options]
  */
 export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS } = {}) {
-  /** @type {Map<string, { key: string, at: number, keep: number, last?: { reads: object, at: number }, answer: Promise<object> }>} */
+  /** @type {Map<string, { key: string, at: number, keep: number, refused: boolean, last?: { reads: object, at: number }, answer: Promise<object> }>} */
   const kept = new Map();
 
   /** @param {GateAccount} account */
   async function ask(account, entry) {
-    const { reads, silent } = await readsOf(account, fetchFn, timeoutMs);
-    if (Object.values(reads).some(({ status }) => status < 200 || status > 299)) entry.keep = KEPT_FAILED_MS;
-    const fetched_at = new Date(entry.at).toISOString();
-    if (!silent) {
+    const { reads, refused } = await readsOf(account, fetchFn, timeoutMs);
+    const statuses = Object.values(reads).map(({ status }) => status);
+    if (statuses.some((status) => status < 200 || status > 299)) entry.keep = refused ? now() - entry.at + refused : KEPT_FAILED_MS;
+    entry.refused = refused > 0;
+    const answer = { reason: "", fetched_at: new Date(entry.at).toISOString(), reads };
+    if (!statuses.some(passes)) {
       if (Object.values(reads).some(({ body }) => body !== undefined)) entry.last = { reads, at: entry.at };
-      return { reason: "", fetched_at, reads };
+      return answer;
     }
     const { last } = entry;
-    return {
-      reason: "unanswered",
-      fetched_at,
-      reads,
-      ...(last === undefined ? {} : { last_reads: last.reads, last_fetched_at: new Date(last.at).toISOString() }),
-    };
+    return last === undefined ? answer : { ...answer, last_reads: last.reads, last_fetched_at: new Date(last.at).toISOString() };
   }
 
   /** @param {GateAccount} account */
@@ -175,8 +180,10 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
     const key = account.version ?? account.standIn;
     const same = before?.key === key ? before : undefined;
     const age = same === undefined ? Infinity : now() - same.at;
-    if (same !== undefined && age < (fresh ? Math.min(FORCED_MS, same.keep) : same.keep)) return same.answer;
-    const entry = { key, at: now(), keep: KEPT_MS, last: same?.last, answer: /** @type {any} */ (undefined) };
+    // A person's Refresh doesn't end the pause of a provider that refused.
+    if (same !== undefined && age < (fresh && !same.refused ? Math.min(FORCED_MS, same.keep) : same.keep)) return same.answer;
+    const keep = account.slot === "anthropic" ? KEPT_CLAUDE_MS : KEPT_MS;
+    const entry = { key, at: now(), keep, refused: false, last: same?.last, answer: /** @type {any} */ (undefined) };
     entry.answer = ask(account, entry);
     kept.set(account.id, entry);
     return entry.answer;

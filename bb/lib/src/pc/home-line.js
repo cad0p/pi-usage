@@ -93,9 +93,10 @@ export function tightest(quota) {
  *
  * @param {Record<string, any> | null | undefined} usage the body's `usage`
  * @param {string} [reasonText] the server's own sentence for `usage.reason`
+ * @param {string} [stale] the server's words beside earlier numbers of a provider that gives no new ones just now
  * @returns {string}
  */
-export function homeLine(usage, reasonText) {
+export function homeLine(usage, reasonText, stale = "") {
   const reason = typeof usage?.reason === "string" ? usage.reason : "";
   const says = typeof reasonText === "string" ? reasonText.trim() : "";
   if (!usage || usage.provider === "") {
@@ -110,7 +111,7 @@ export function homeLine(usage, reasonText) {
   const w = tightest(usage.quota);
   if (w) {
     const reset = resetText(w);
-    return who + ": " + w.label + " " + Math.round(w.usedPercent) + "% used" + (reset ? ", " + reset : "");
+    return who + ": " + w.label + " " + Math.round(w.usedPercent) + "% used" + (reset ? ", " + reset : "") + (stale ? ". " + stale : "");
   }
   return noPlanLine(usage, usage.quota);
 }

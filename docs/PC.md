@@ -44,7 +44,7 @@ An account that left the relay is asked about at its provider, by the laptop's o
 - **Pi Roam**: `roam/gate.ts` takes the accounts and their stand-ins from the files Pi Roam's own model calls use (`/etc/pi`).
 - **bb and the agent's tool**: the durable half asks inside pc-agentd, through `host.gate` (pc-tenant `pc-agentd/src/gateread.ts`). pc-agentd puts the stand-in in and lets a read go to the account's own provider alone. bb gets the numbers from pc-agentd's `usage` op, so pc-bb never holds a stand-in.
 
-`src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer (30 s after a failure), 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
+`src/pc/gate-usage.js` answers in the relay's shape and keeps the relay's rules: one minute per answer (five for Claude, 30 s after a failure, after a 429 five minutes or as long as the provider says, up to 30, which a refresh by hand doesn't cut short), 15 s for a refresh by hand, 10 s per call, and the last numbers of a provider that doesn't answer. Accounts still on the relay come from its answer. A slice without a relay shows the gate's accounts alone.
 
 GitHub Copilot isn't asked this way: its quota needs the long-lived GitHub token, which the gate lets out only to be traded for a short one. Without the relay it says "This provider reports no usage."
 
@@ -60,7 +60,7 @@ GitHub Copilot isn't asked this way: its quota needs the long-lived GitHub token
 
 **Agent side.** The model socket is the side a prompt can steer. Through it an agent can learn the plan's percentages and reset times, which is the point of the tool, and nothing else: no account label, no credential, no URL. It cannot use the verb to send anything to a provider: it has no input.
 
-**Abuse as a poller.** Each answer is cached per record for 60 s (30 s after a failure) and a forced refresh is honoured at most every 15 s, so neither socket can turn the relay into a provider poller that gets the person's account flagged. The bb server adds its own 15 s floor and 60 s cache in front.
+**Abuse as a poller.** Each answer is cached per record for 60 s (five minutes for Claude, 30 s after a failure, after a 429 five minutes or as long as the provider says, up to 30) and a forced refresh is honoured at most every 15 s and never in that last pause, so neither socket can turn the relay into a provider poller that gets the person's account flagged. The bb server adds its own 15 s floor and 60 s cache in front.
 
 **Renewal.** A sign-in near expiry is renewed through the relay's existing `fresh()` path before the usage read, exactly as before a model call, and the rotated pair is written back with the same compare-and-set. A failed renewal is reported as "expired"; it never falls back to another credential.
 

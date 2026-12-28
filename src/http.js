@@ -106,6 +106,20 @@ async function readAuthMessage(response) {
 }
 
 /**
+ * How long a refused caller is asked to wait, in seconds: Retry-After, a number or a date. Null without one.
+ *
+ * @param {{ get?: (name: string) => string | null } | undefined} headers
+ * @returns {number | null}
+ */
+export function retryAfterSec(headers) {
+  const raw = headers?.get?.("retry-after")?.trim();
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? null : Math.max(0, Math.round((parsed - Date.now()) / 1000));
+}
+
+/**
  * Perform one request and parse a JSON body.
  *
  * @param {string} url
@@ -143,18 +157,7 @@ export async function requestJson(url, options = {}) {
     }
 
     if (response.status === 429) {
-      const rawHeader = response.headers?.get?.("retry-after")?.trim();
-      let retrySec = null;
-      if (rawHeader) {
-        if (/^\d+$/.test(rawHeader)) {
-          retrySec = Number(rawHeader);
-        } else {
-          const parsed = Date.parse(rawHeader);
-          if (!Number.isNaN(parsed)) {
-            retrySec = Math.max(0, Math.round((parsed - Date.now()) / 1000));
-          }
-        }
-      }
+      const retrySec = retryAfterSec(response.headers);
       return {
         ok: false,
         status: 429,
