@@ -173,14 +173,14 @@ export async function quotaFromRelay(answer, options = {}) {
     } else if (out.reason === "unanswered" || (out.quota?.ok === false && statuses.some(passes))) {
       // A PROVIDER THAT GIVES NO NUMBERS JUST NOW STILL SHOWS WHAT IT HAD, dated by when those were read. A row that
       // never had any is dated by nothing.
-      const last = record(root.last_reads);
+      const last = Number.isFinite(Date.parse(root.last_fetched_at)) ? record(root.last_reads) : null;
       const quota = last === null ? null : await parsed(last);
       // A window that began again since then has other numbers now.
       const windows = quota?.ok ? quota.windows.filter(({ resetsAt }) => !(Date.parse(resetsAt ?? "") <= now)) : [];
       out.reason = "unanswered";
       out.quota = quota !== null && windows.length > 0 ? { ...quota, windows } : null;
-      out.fetchedAt = out.quota !== null && typeof root.last_fetched_at === "string" ? root.last_fetched_at : null;
-    } else if (out.quota?.ok === false && statuses.some((status) => status >= 400)) {
+      out.fetchedAt = out.quota !== null ? root.last_fetched_at : null;
+    } else if (out.quota?.ok === false) {
       out.quota.error = "The provider gives no usage for this account.";
     }
   } catch (error) {
@@ -194,22 +194,30 @@ export const passes = (status) => status === 429 || status === 408 || status >= 
 
 /**
  * Keeps the numbers each account last had, for as long as the process runs, and gives them to an answer whose reads
- * failed and brought none along: an older model relay keeps them only for a provider that hung.
+ * failed and brought none along. A relay that says `keeps_last` does that itself, and knows whose sign-in they were.
+ * An account that left the answer, or whose sign-in or key ended, is forgotten.
  *
  * @returns {(answer: any) => any}
  */
 export function lastKept() {
   /** @type {Map<string, { last_reads: any, last_fetched_at: any }>} */
-  const kept = new Map();
-  const one = (entry, list) => {
-    const reads = Object.values(record(entry?.reads) ?? {});
-    const whole = reads.some(({ body }) => body !== undefined) && !reads.some(({ status }) => passes(status));
-    // The answer's own entry is named by its provider, which is also the name of that provider's first account.
-    const key = JSON.stringify([list, entry?.provider, entry?.kind, entry?.account]);
-    if (whole) kept.set(key, { last_reads: entry.reads, last_fetched_at: entry.fetched_at });
-    return { ...kept.get(key), ...entry };
+  let kept = new Map();
+  return (answer) => {
+    if (record(answer)?.keeps_last === true) return answer;
+    const next = new Map();
+    const one = (entry, list) => {
+      const reads = Object.values(record(entry?.reads) ?? {});
+      const whole = reads.some(({ body }) => body !== undefined) && !reads.some(({ status }) => passes(status));
+      // The answer's own entry is named by its provider, which is also the name of that provider's first account.
+      const key = JSON.stringify([list, entry?.provider, entry?.kind, entry?.account]);
+      const last = whole ? { last_reads: entry.reads, last_fetched_at: entry.fetched_at } : kept.get(key);
+      if (last && (!entry.reason || entry.reason === "unanswered")) next.set(key, last);
+      return { ...next.get(key), ...entry };
+    };
+    const out = Array.isArray(answer?.accounts) ? { ...one(answer, false), accounts: answer.accounts.map((entry) => one(entry, true)) } : one(answer, false);
+    kept = next;
+    return out;
   };
-  return (answer) => (Array.isArray(answer?.accounts) ? { ...one(answer, false), accounts: answer.accounts.map((entry) => one(entry, true)) } : one(answer, false));
 }
 
 /**
@@ -269,9 +277,10 @@ export const nameOf = ({ nickname, number }) => nickname || String(number);
  * The rows a page draws, each with its title: "Mistral", and "Mistral · work" where the provider has several accounts.
  *
  * @param {unknown} answer
+ * @param {Parameters<typeof accountsFromRelay>[1]} [options]
  */
-export async function rowsFromRelay(answer) {
-  const read = await accountsFromRelay(answer);
+export async function rowsFromRelay(answer, options) {
+  const read = await accountsFromRelay(answer, options);
   return withShared(read, nameOf).map((row) => {
     const several = read.filter(({ provider }) => provider === row.provider).length > 1;
     const which = several ? row.shares.map(nameOf) : [row.nickname].filter((name) => name !== "");
@@ -329,8 +338,7 @@ export function agoText(fetchedAt, now = Date.now()) {
  */
 export function staleLine(usage) {
   if (usage.reason !== "unanswered" || !usage.quota) return "";
-  const ago = agoText(usage.fetchedAt);
-  return `${ago && `Numbers from ${ago}. `}Newer ones come by themselves.`;
+  return `Numbers from ${agoText(usage.fetchedAt)}. Newer ones come by themselves.`;
 }
 
 /**

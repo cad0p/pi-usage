@@ -13,7 +13,7 @@
 // root): it imports node builtins and this package's own src/ only.
 import { readRelay } from "../src/pc/relay-read.js";
 import { gateUsage, wordsOf } from "../src/pc/gate-usage.js";
-import { quotaFromRelay, REASON_TEXT, ROWS, rowsFromRelay, usageText } from "../src/pc/relay-usage.js";
+import { lastKept, quotaFromRelay, REASON_TEXT, ROWS, rowsFromRelay, usageText } from "../src/pc/relay-usage.js";
 
 const SOCKET = process.env.PC_MODEL_RELAY_SOCKET || "/run/pc-model-relay/model.sock";
 const USAGE_PATH = "/.pc-model-relay/usage";
@@ -24,6 +24,7 @@ export function readRelayUsage(socketPath = SOCKET) {
 }
 
 export default function piUsage(host) {
+  const withLast = lastKept();
   const log = typeof host?.log === "function" ? host.log : () => undefined;
   const withGate = gateUsage({ fetchFn: (url, init, { id }) => host.gate.read(id, url, init) });
   const onGate = () =>
@@ -46,7 +47,7 @@ export default function piUsage(host) {
         async execute() {
           const accounts = onGate();
           let failed = false;
-          const relayed = readRelayUsage().catch((error) => {
+          const relayed = readRelayUsage().then(withLast).catch((error) => {
             failed = true;
             log(`pi-usage: the relay usage read failed: ${error?.message ?? error}`);
           });

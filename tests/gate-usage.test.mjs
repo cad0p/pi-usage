@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import piUsage from "../durable/index.js";
 import { gateUsage } from "../src/pc/gate-usage.js";
-import { accountsFromRelay, withShared } from "../src/pc/relay-usage.js";
+import { accountsFromRelay, rowsFromRelay, withShared } from "../src/pc/relay-usage.js";
 
 const START = Date.parse("2026-12-24T23:00:00Z");
 const mistral = { id: "mistral-2-work", slot: "mistral", number: 2, nickname: "work", label: "Mistral", kind: "key", standIn: "stand-in-m" };
