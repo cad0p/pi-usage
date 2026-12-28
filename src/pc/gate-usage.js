@@ -11,10 +11,10 @@ import { passes, readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./re
 
 const KEPT_MS = 60_000;
 /** The pi CLI's own times (refresh.js, backoff.js): Claude refuses a caller that asks every minute, and a provider that
- * refused is left alone for at least five minutes, or as long as it says, up to half an hour. */
+ * refused is left alone for at least five minutes, or as long as it says; the day only bounds an answer without sense. */
 const KEPT_CLAUDE_MS = 5 * 60_000;
 const REFUSED_MS = 5 * 60_000;
-const REFUSED_MAX_MS = 30 * 60_000;
+const REFUSED_MAX_MS = 24 * 60 * 60_000;
 const KEPT_FAILED_MS = 30_000;
 const FORCED_MS = 15_000;
 /** Below the 20 s a page waits: a provider that hangs costs its own row. */

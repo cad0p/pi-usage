@@ -11,7 +11,7 @@
 import { readAgent } from "./agent-read.js";
 import { joined } from "./lib/src/pc/gate-usage.js";
 import { readRelay } from "./lib/src/pc/relay-read.js";
-import { lastKept, quotaFromRelay, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
+import { agoText, lastKept, quotaFromRelay, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { noPlanLine } from "./home-line.js";
 
 const ADMIN_SOCKET = process.env.PC_MODEL_RELAY_ADMIN_SOCKET || "/run/pc-model-relay/admin.sock";
@@ -73,6 +73,7 @@ export function usageV1(usage) {
   const noPlan = noPlanLine(usage, quota);
   const planLabel = noPlan || [who, quota?.plan ?? (usage.kind === "key" ? "API key" : null)].filter(Boolean).join(" · ");
   const common = { plan: null, accountEmail: usage.account || null, planLabel };
+  // bb draws planLabel as a small badge beside the account's name, so earlier numbers get their age alone there.
   const stale = staleLine(usage);
   if (usage.reason === "expired") return { status: "expired", ...common };
   if (usage.reason === "none") return { status: "unauthenticated", ...common };
@@ -85,7 +86,7 @@ export function usageV1(usage) {
   const windows = (quota?.windows ?? [])
     .filter((w) => typeof w.usedPercent === "number")
     .map((w) => ({ kind: WINDOW_KIND[w.id] ?? "custom", id: w.id, label: w.note ? w.label + " (" + w.note + ")" : w.label, usedPercent: w.usedPercent, resetsAt: w.resetsAt ?? null, model: null, cost: null }));
-  return { status: "ok", ...common, planLabel: noPlan || [stale, planLabel, quota?.note].filter(Boolean).join(" · "), windows };
+  return { status: "ok", ...common, planLabel: noPlan || (stale && agoText(usage.fetchedAt)) || [planLabel, quota?.note].filter(Boolean).join(" · "), windows };
 }
 
 const UNREACHABLE = { provider: "", label: "", kind: "", account: "", reason: "unreachable", fetchedAt: null, calls: 0, callsBy: {}, lastStatus: 0, quota: null };

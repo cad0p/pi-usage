@@ -84,6 +84,28 @@ test("a silent provider keeps its last numbers, with their time", async () => {
   }
 });
 
+test("a provider that refuses is left alone, keeps its numbers with their age, and comes back by itself", async () => {
+  let now = START;
+  let asked = 0;
+  let answer = () => Response.json({ seven_day: { utilization: 22, resets_at: new Date(START + 86_400_000).toISOString() } });
+  const read = gateUsage({ fetchFn: async () => (asked++, answer()), now: () => now });
+  const row = async (fresh) => (await rowsFromRelay(await read(undefined, [claude], fresh), { now }))[0];
+  await row();
+  now += 299_000;
+  assert.equal((await row()).reason, "");
+  assert.equal(asked, 1);
+  answer = () => new Response("", { status: 429, headers: { "retry-after": "900" } });
+  now += 2_000;
+  const refused = await row();
+  assert.deepEqual([refused.reason, refused.fetchedAt, refused.quota.windows[0].usedPercent], ["unanswered", new Date(START).toISOString(), 22]);
+  now += 600_000;
+  await row(true);
+  assert.equal(asked, 2);
+  answer = () => Response.json({ seven_day: { utilization: 25 } });
+  now += 301_000;
+  assert.equal((await row()).quota.windows[0].usedPercent, 25);
+});
+
 test("a refused key says so, an API key of Anthropic's and Copilot are never asked", async () => {
   const { asked, fetchFn } = site({ "/v1/billing/subscription": 401, "/v1/billing/budget": 401 });
   const read = gateUsage({ fetchFn, now: () => START });
@@ -115,7 +137,7 @@ test("the relay's old numbers never stand in for the gate's", async () => {
   const old = relayed("mistral-2-work", "mistral", { number: 2, nickname: "work", reason: "unanswered", last_reads: { budget: { status: 200, body: { vibe_budget: { usage_percentage: 9 } } } }, last_fetched_at: new Date(START).toISOString() });
   const { fetchFn } = site({ "/v1/billing/subscription": "silent", "/v1/billing/budget": "silent" });
   const [entry] = (await gateUsage({ fetchFn, now: () => START, timeoutMs: 20 })({ version: 1, accounts: [old] }, [mistral])).accounts;
-  assert.equal(entry.reason, "unanswered");
+  assert.equal(entry.reads.budget.status, 504);
   assert.equal(entry.last_reads, undefined);
 });
 

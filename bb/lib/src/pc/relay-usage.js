@@ -203,9 +203,10 @@ export function lastKept() {
   const kept = new Map();
   const one = (entry, list) => {
     const reads = Object.values(record(entry?.reads) ?? {});
+    const whole = reads.some(({ body }) => body !== undefined) && !reads.some(({ status }) => passes(status));
     // The answer's own entry is named by its provider, which is also the name of that provider's first account.
     const key = JSON.stringify([list, entry?.provider, entry?.kind, entry?.account]);
-    if (reads.length > 0 && reads.every(({ status }) => status < 300)) kept.set(key, { last_reads: entry.reads, last_fetched_at: entry.fetched_at });
+    if (whole) kept.set(key, { last_reads: entry.reads, last_fetched_at: entry.fetched_at });
     return { ...kept.get(key), ...entry };
   };
   return (answer) => (Array.isArray(answer?.accounts) ? { ...one(answer, false), accounts: answer.accounts.map((entry) => one(entry, true)) } : one(answer, false));
@@ -301,25 +302,24 @@ export const REASON_TEXT = {
 };
 
 /**
- * How old numbers are, in the words the row says them in: "Numbers from just now.",
- * "Numbers from 6 minutes ago.", "Numbers from 2 hours ago." — and "" when there is
- * no time to tell (an older relay, an empty fetched_at).
+ * How old numbers are, in words: "just now", "6 minutes ago", "2 hours ago" — and "" when
+ * there is no time to tell (an older relay, an empty fetched_at).
  *
  * @param {string | null} fetchedAt the age's own date, RFC 3339
  * @param {number} [now]
  * @returns {string}
  */
-export function numbersAgeLine(fetchedAt, now = Date.now()) {
+export function agoText(fetchedAt, now = Date.now()) {
   const at = typeof fetchedAt === "string" ? Date.parse(fetchedAt) : NaN;
   if (!Number.isFinite(at)) return "";
   const seconds = Math.max(0, Math.round((now - at) / 1000));
-  if (seconds < 60) return "Numbers from just now.";
+  if (seconds < 60) return "just now";
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `Numbers from ${minutes} minute${minutes === 1 ? "" : "s"} ago.`;
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `Numbers from ${hours} hour${hours === 1 ? "" : "s"} ago.`;
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   const days = Math.round(hours / 24);
-  return `Numbers from ${days} day${days === 1 ? "" : "s"} ago.`;
+  return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
 /**
@@ -329,7 +329,8 @@ export function numbersAgeLine(fetchedAt, now = Date.now()) {
  */
 export function staleLine(usage) {
   if (usage.reason !== "unanswered" || !usage.quota) return "";
-  return `${numbersAgeLine(usage.fetchedAt)} Newer ones come by themselves.`.trim();
+  const ago = agoText(usage.fetchedAt);
+  return `${ago && `Numbers from ${ago}. `}Newer ones come by themselves.`;
 }
 
 /**
