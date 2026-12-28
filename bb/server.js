@@ -11,7 +11,7 @@
 import { readAgent } from "./agent-read.js";
 import { joined } from "./lib/src/pc/gate-usage.js";
 import { readRelay } from "./lib/src/pc/relay-read.js";
-import { quotaFromRelay, REASON_TEXT, rowsFromRelay } from "./lib/src/pc/relay-usage.js";
+import { lastKept, quotaFromRelay, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { noPlanLine } from "./home-line.js";
 
 const ADMIN_SOCKET = process.env.PC_MODEL_RELAY_ADMIN_SOCKET || "/run/pc-model-relay/admin.sock";
@@ -73,10 +73,11 @@ export function usageV1(usage) {
   const noPlan = noPlanLine(usage, quota);
   const planLabel = noPlan || [who, quota?.plan ?? (usage.kind === "key" ? "API key" : null)].filter(Boolean).join(" · ");
   const common = { plan: null, accountEmail: usage.account || null, planLabel };
+  const stale = staleLine(usage);
   if (usage.reason === "expired") return { status: "expired", ...common };
   if (usage.reason === "none") return { status: "unauthenticated", ...common };
   if (usage.reason === "unreachable" || usage.reason === "unreadable") return { status: "error", ...common, message: REASON_TEXT[usage.reason] };
-  if (usage.reason !== "" && usage.reason !== "unsupported") return { status: "error", ...common, message: REASON_TEXT[usage.reason] ?? usage.reason };
+  if (usage.reason !== "" && usage.reason !== "unsupported" && !stale) return { status: "error", ...common, message: REASON_TEXT[usage.reason] ?? usage.reason };
   if (quota && !quota.ok) {
     if (/sign-in/i.test(quota.error ?? "") && usage.kind === "subscription") return { status: "expired", ...common };
     return { status: "error", ...common, message: quota.error ?? "Usage could not be read." };
@@ -84,7 +85,7 @@ export function usageV1(usage) {
   const windows = (quota?.windows ?? [])
     .filter((w) => typeof w.usedPercent === "number")
     .map((w) => ({ kind: WINDOW_KIND[w.id] ?? "custom", id: w.id, label: w.note ? w.label + " (" + w.note + ")" : w.label, usedPercent: w.usedPercent, resetsAt: w.resetsAt ?? null, model: null, cost: null }));
-  return { status: "ok", ...common, planLabel: noPlan || [planLabel, quota?.note].filter(Boolean).join(" · "), windows };
+  return { status: "ok", ...common, planLabel: noPlan || [stale, planLabel, quota?.note].filter(Boolean).join(" · "), windows };
 }
 
 const UNREACHABLE = { provider: "", label: "", kind: "", account: "", reason: "unreachable", fetchedAt: null, calls: 0, callsBy: {}, lastStatus: 0, quota: null };
@@ -92,13 +93,15 @@ const UNREACHABLE = { provider: "", label: "", kind: "", account: "", reason: "u
 /** The accounts that report usage, and the one the home page's line is about: the account a new chat starts on. */
 async function read(force) {
   const silent = () => undefined;
-  const [relayed, gate] = await Promise.all([readRelayUsage(force).catch(silent), readAgent(AGENT_SOCKET, force).catch(silent)]);
+  const [relayed, gate] = await Promise.all([readRelayUsage(force).then(withLast).catch(silent), readAgent(AGENT_SOCKET, force).catch(silent)]);
   if (relayed === undefined && !gate?.accounts.length) return { rows: [], home: UNREACHABLE };
   const all = await rowsFromRelay(joined(relayed, gate?.accounts ?? []));
   const used = all.find(({ shares }) => shares.some(({ id }) => id === gate?.in_use));
   const home = used ?? (relayed?.provider || all.length === 0 ? await quotaFromRelay(relayed) : all[0]);
   return { rows: all.filter(({ reason }) => reason !== "unsupported"), home };
 }
+
+const withLast = lastKept();
 
 const kindWord = ({ kind }) => (kind === "subscription" ? " subscription" : kind === "key" ? " API key" : "");
 
@@ -164,6 +167,7 @@ export default async function plugin(bb) {
       force = false;
     }
     const { home: usage } = await current(force);
-    return context.json({ usage, reasonText: usage.reason ? REASON_TEXT[usage.reason] ?? "" : "" });
+    const stale = staleLine(usage);
+    return context.json({ usage, stale, reasonText: usage.reason && !stale ? REASON_TEXT[usage.reason] ?? "" : "" });
   });
 }

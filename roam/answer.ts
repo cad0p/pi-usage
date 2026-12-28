@@ -2,12 +2,20 @@
 // home card's sentences (lib/, vendored from src/). No socket here, so it is one test.
 import type { AccountUsage, Tone, UsageAnswer } from "./contract.ts";
 import { noPlanLine, resetText, tightest } from "./lib/src/pc/home-line.js";
-import { nameOf, numbersAgeLine, REASON_TEXT, rowsFromRelay } from "./lib/src/pc/relay-usage.js";
+import { nameOf, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey } from "./lib/src/render/theme.js";
 
+/** The page's line over an empty list: no account is connected, and nothing failed. It is the first half of the sentence a
+ * piercloud without the relay reads (switch.ts, gateProblem), so the same state is never worded two ways. */
+export const NO_ACCOUNT_LINE = "No account is connected yet.";
+
 type Row = Awaited<ReturnType<typeof rowsFromRelay>>[number];
 type Relayed = Row["shares"][number];
+
+/** A wording this page may differ by piercloud: the one reason whose own words name the relay, "unreadable", is worded
+ * by the caller (switch.ts, GATE_UNREADABLE) on a piercloud where the numbers came from the providers themselves. */
+export type Copy = { readonly unreadable?: string };
 
 /** The name the relay gives this account's entry in Pi Roam's model list (pc-tenant modelsjson.go, accountName). */
 function modelNameOf({ id, provider, label, nickname, number }: Relayed): string {
@@ -29,12 +37,12 @@ function topOf({ id, provider, quota }: Relayed) {
 	return closest === null || left === undefined ? {} : { top: { label: closest.label, ...left, reset: resetText(closest) } };
 }
 
-function drawn(usage: Row): AccountUsage {
+function drawn(usage: Row, copy: Copy): AccountUsage {
 	const quota = usage.quota;
 	const failed = quota !== null && !quota.ok ? (quota.error ?? "Usage could not be read.") : "";
-	const reason = usage.reason === "" ? "" : ((REASON_TEXT as Record<string, string>)[usage.reason] ?? usage.reason);
-	// A provider that did not answer in time keeps its last numbers, and the sentence says how old they are.
-	const age = usage.reason === "unanswered" && quota !== null ? numbersAgeLine(usage.fetchedAt) : "";
+	const wording: Record<string, string> = copy.unreadable === undefined ? REASON_TEXT : { ...REASON_TEXT, unreadable: copy.unreadable };
+	const reason = usage.reason === "" ? "" : (wording[usage.reason] ?? usage.reason);
+	const stale = staleLine(usage);
 	return {
 		id: usage.id,
 		title: usage.title,
@@ -49,13 +57,14 @@ function drawn(usage: Row): AccountUsage {
 			return { id: w.id, label: w.label, ...(left === undefined ? {} : { left }), text };
 		}),
 		...topOf(usage),
-		note: [reason, age].filter((part) => part !== "").join(" ") || failed || quota?.note || noPlanLine(usage, quota),
-		bad: failed !== "" || (reason !== "" && usage.reason !== "unsupported"),
+		note: stale || reason || failed || quota?.note || noPlanLine(usage, quota),
+		stale,
+		bad: failed !== "" || (reason !== "" && usage.reason !== "unsupported" && usage.reason !== "unanswered"),
 		silent: usage.reason === "unsupported",
 	};
 }
 
-export async function answerOf(relayed: unknown): Promise<UsageAnswer> {
+export async function answerOf(relayed: unknown, copy: Copy = {}): Promise<UsageAnswer> {
 	const rows = await rowsFromRelay(relayed);
-	return { accounts: rows.map(drawn), problem: rows.length === 0 ? "No account is connected yet." : "" };
+	return { accounts: rows.map((row) => drawn(row, copy)), problem: rows.length === 0 ? NO_ACCOUNT_LINE : "" };
 }

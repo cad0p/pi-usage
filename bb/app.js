@@ -17,6 +17,20 @@ import { homeLine, noPlanLine, resetText, tightest, UNREADABLE_LINE, WAITING_LIN
 
 const POLL_MS = 60_000;
 
+/** Reads at once, then every minute while the page is on the screen, and when it comes back to it. */
+function whileShown(load) {
+  const again = () => {
+    if (document.visibilityState === "visible") void load();
+  };
+  again();
+  const timer = setInterval(again, POLL_MS);
+  document.addEventListener("visibilitychange", again);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", again);
+  };
+}
+
 // The build exported homeLine from this module before it had its own file, and
 // the installed bundle still carries that name: keep it exported.
 export { homeLine } from "./home-line.js";
@@ -35,9 +49,8 @@ function useUsage() {
         if (!cancelled) setState(null);
       }
     };
-    void load();
-    const timer = setInterval(load, POLL_MS);
-    return () => { cancelled = true; clearInterval(timer); };
+    const stop = whileShown(load);
+    return () => { cancelled = true; stop(); };
   }, [pluginId]);
   return state;
 }
@@ -73,7 +86,7 @@ function UsagePage() {
         ? h("p", { className: "text-muted-foreground" }, reason || "No AI is connected yet. Connect one in Settings, Model.")
         : h("section", { className: "flex flex-col gap-3" },
             h("p", { className: "text-sm" }, who + (quota?.plan ? " · " + quota.plan : "") + (usage.account ? " · " + usage.account : "")),
-            reason ? h("p", { className: "text-sm text-muted-foreground" }, reason) : null,
+            reason || payload.stale ? h("p", { className: "text-sm text-muted-foreground" }, reason || payload.stale) : null,
             quota && !quota.ok && quota.error ? h("p", { className: "text-sm text-destructive" }, quota.error) : null,
             windows.length ? h("ul", { className: "flex flex-col gap-3" }, windows.map((w) => h(WindowRow, { key: w.id, w }))) : null,
             noPlan ? h("p", { className: "text-sm" }, noPlan) : quota?.note ? h("p", { className: "text-sm text-muted-foreground" }, quota.note) : null));
@@ -104,13 +117,12 @@ function UsageHome() {
         setTone("text-muted-foreground");
         return;
       }
-      setLine(homeLine(payload?.usage, typeof payload?.reasonText === "string" ? payload.reasonText : ""));
+      setLine(homeLine(payload?.usage, typeof payload?.reasonText === "string" ? payload.reasonText : "", payload?.stale ?? ""));
       const w = tightest(payload?.usage?.quota);
       setTone(w && w.usedPercent >= 90 ? "text-destructive" : "");
     };
-    void load();
-    const timer = setInterval(load, POLL_MS);
-    return () => { cancelled = true; clearInterval(timer); };
+    const stop = whileShown(load);
+    return () => { cancelled = true; stop(); };
   }, [pluginId]);
   return h("p", { className: "text-sm " + tone, "data-pc-usage-line": "" }, line);
 }

@@ -42,7 +42,7 @@ export function Account({ account, narrow = false, here = false }: AccountProps)
 
 /** One line of a provider with many accounts: its window closest to the limit. The sheet has every window. */
 export function AccountLine({ account }: { readonly account: AccountUsage }) {
-	const { id, name, top, note, bad } = account;
+	const { id, name, top, note, stale, bad } = account;
 	return (
 		<div className={styles.one} data-pc-usage-account={id}>
 			<Gauge percent={top?.percent} tone={top?.tone ?? "none"} />
@@ -50,7 +50,7 @@ export function AccountLine({ account }: { readonly account: AccountUsage }) {
 			<span className={styles.foldEnd}>
 				{top === undefined ? "no numbers" : [`${top.percent}% left`, top.reset].filter((part) => part !== "").join(" · ")}
 			</span>
-			{top !== undefined || note === "" ? null : <p className={`${bad ? styles.bad : styles.quiet} ${styles.oneNote}`}>{note}</p>}
+			{(top !== undefined && stale === "") || note === "" ? null : <p className={`${bad ? styles.bad : styles.quiet} ${styles.oneNote}`}>{note}</p>}
 		</div>
 	);
 }
@@ -73,7 +73,7 @@ export function sentenceOf(latest: Latest): string {
 	const { title, note } = account;
 	if (top === undefined) return note === "" ? `${title}: no usage limits were reported.` : note;
 	const reset = top.reset === "" ? "" : `, ${top.reset}`;
-	return `${title}: ${top.label} ${top.percent}% left${reset}. ${othersText(others)}`.trim();
+	return [`${title}: ${top.label} ${top.percent}% left${reset}.`, account.stale, othersText(others)].filter((part) => part !== "").join(" ");
 }
 
 /** A meter bent into an icon: what the open chat's account has left. The green dot: that is little, others have room. */

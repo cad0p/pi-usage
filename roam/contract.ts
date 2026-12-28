@@ -36,6 +36,8 @@ const Account = obj({
 	/** Absent when the account reports no percentage. */
 	top: opt(Top),
 	note: str(),
+	/** How old the numbers are, when the provider gives no new ones just now; else empty. */
+	stale: str(),
 	bad: bool(),
 	/** The relay can't read this provider's usage at all: the side panel names these together. */
 	silent: bool(),
@@ -50,7 +52,7 @@ export type UsageAnswer = Static<typeof Answer>;
 
 /** Owners only (server.ts): the accounts are theirs. */
 export const Usage = usagePlugin.remote("usage", {
-	version: 3,
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

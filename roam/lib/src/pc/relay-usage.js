@@ -21,7 +21,7 @@
  *             | "store",   // the relay could not READ its store: not "none", and not this page's news
  *     fetched_at: RFC 3339,
  *     reads: { usage | subscription | budget: { status: 200, body: {...} } },
- *     last_reads: { ... },        // only with reason "unanswered": the numbers that last landed
+ *     last_reads: { ... },        // when these reads failed: the numbers that last landed
  *     last_fetched_at: RFC 3339,  // when those numbers were read (their age)
  *     relay: { requests: { "pc-agentd": 12 }, last_upstream_status: 200 }
  *   }
@@ -142,18 +142,8 @@ export async function quotaFromRelay(answer, options = {}) {
     return out;
   }
   const row = ROWS[provider];
-  // A PROVIDER THAT DID NOT ANSWER STILL SHOWS WHAT IT HAD. The relay answers the
-  // numbers of the last read that landed beside reason "unanswered"
-  // (last_reads/last_fetched_at), so the row a person reads says both things: its
-  // provider did not answer, and these are the numbers from then. One silent
-  // provider therefore costs its own row and never the page.
-  const stale = out.reason === "unanswered" ? record(root.last_reads) : null;
-  // An unanswered provider's numbers are dated by when THE NUMBERS were read, and a
-  // row that never had any is dated by nothing: the age sentence beside it would be
-  // the age of an attempt nobody is looking at.
-  if (out.reason === "unanswered") out.fetchedAt = stale && typeof root.last_fetched_at === "string" ? root.last_fetched_at : null;
-  if (!row || (out.reason !== "" && !stale)) return out;
-  const reads = stale ?? record(root.reads) ?? {};
+  if (!row || (out.reason !== "" && out.reason !== "unanswered")) return out;
+  const reads = record(root.reads) ?? {};
   const credential = {
     label: row.label,
     source: "pc-model-relay",
@@ -167,21 +157,58 @@ export async function quotaFromRelay(answer, options = {}) {
     email: account || null,
     account: account || undefined,
   };
+  const parsed = async (from) => {
+    const quota = await row.fetchQuota(/** @type {any} */ (credential), { now, fetchFn: replayFetch(from), timeoutMs: 5000 });
+    return { ...quota, label: row.label, account: account || (quota.account === "unknown" ? "" : quota.account) };
+  };
   try {
-    const quota = await row.fetchQuota(/** @type {any} */ (credential), { now, fetchFn: replayFetch(reads), timeoutMs: 5000 });
-    out.quota = { ...quota, label: row.label, account: account || (quota.account === "unknown" ? "" : quota.account) };
+    const statuses = Object.values(reads).map((read) => record(read)?.status);
+    if (out.reason === "") out.quota = await parsed(reads);
     // The laptop parsers word a refusal for pi's own /login; in a slice the
     // sign-in or the key is the Model setting's, so say that instead.
-    const refused = Object.values(reads).some((read) => record(read)?.status === 401);
-    if (!quota.ok && refused) {
+    if (out.quota?.ok === false && statuses.includes(401)) {
       out.quota.error = kind === "subscription"
         ? "The provider refused the sign-in; sign in again in Settings, Model."
         : "The provider refused the key; enter it again in Settings, Model.";
+    } else if (out.reason === "unanswered" || (out.quota?.ok === false && statuses.some(passes))) {
+      // A PROVIDER THAT GIVES NO NUMBERS JUST NOW STILL SHOWS WHAT IT HAD, dated by when those were read. A row that
+      // never had any is dated by nothing.
+      const last = record(root.last_reads);
+      const quota = last === null ? null : await parsed(last);
+      // A window that began again since then has other numbers now.
+      const windows = quota?.ok ? quota.windows.filter(({ resetsAt }) => !(Date.parse(resetsAt ?? "") <= now)) : [];
+      out.reason = "unanswered";
+      out.quota = quota !== null && windows.length > 0 ? { ...quota, windows } : null;
+      out.fetchedAt = out.quota !== null && typeof root.last_fetched_at === "string" ? root.last_fetched_at : null;
+    } else if (out.quota?.ok === false && statuses.some((status) => status >= 400)) {
+      out.quota.error = "The provider gives no usage for this account.";
     }
   } catch (error) {
     out.reason = "unreadable";
   }
   return out;
+}
+
+/** A failed read that a later one gets past: too many questions (429), or a provider that is down or silent. */
+export const passes = (status) => status === 429 || status === 408 || status >= 500;
+
+/**
+ * Keeps the numbers each account last had, for as long as the process runs, and gives them to an answer whose reads
+ * failed and brought none along: an older model relay keeps them only for a provider that hung.
+ *
+ * @returns {(answer: any) => any}
+ */
+export function lastKept() {
+  /** @type {Map<string, { last_reads: any, last_fetched_at: any }>} */
+  const kept = new Map();
+  const one = (entry, list) => {
+    const reads = Object.values(record(entry?.reads) ?? {});
+    // The answer's own entry is named by its provider, which is also the name of that provider's first account.
+    const key = JSON.stringify([list, entry?.provider, entry?.kind, entry?.account]);
+    if (reads.length > 0 && reads.every(({ status }) => status < 300)) kept.set(key, { last_reads: entry.reads, last_fetched_at: entry.fetched_at });
+    return { ...kept.get(key), ...entry };
+  };
+  return (answer) => (Array.isArray(answer?.accounts) ? { ...one(answer, false), accounts: answer.accounts.map((entry) => one(entry, true)) } : one(answer, false));
 }
 
 /**
@@ -266,10 +293,9 @@ export const REASON_TEXT = {
   rebind: "The provider's address changed; enter the key or sign in again.",
   expired: "The sign-in expired; sign in again.",
   unsupported: "This provider reports no usage.",
-  // The provider ran out of the relay's own bound (usageCallBudget): the relay
-  // answered, that one provider did not, and the row says so instead of the page
-  // saying the relay is down. The numbers beside it are last_reads, with their age.
-  unanswered: "The provider did not answer in time.",
+  // That one provider gave no numbers just now, whatever the cause: it was asked too often, it is down, it hung. The
+  // next reading asks again. With earlier numbers the row says staleLine instead.
+  unanswered: "No numbers right now. They come back by themselves.",
   unreadable: "The relay's usage answer could not be read.",
   unreachable: "The model relay is not answering.",
 };
@@ -297,6 +323,16 @@ export function numbersAgeLine(fetchedAt, now = Date.now()) {
 }
 
 /**
+ * The words beside earlier numbers of a provider that gives no new ones just now; "" for any other row.
+ *
+ * @param {RelayUsage} usage
+ */
+export function staleLine(usage) {
+  if (usage.reason !== "unanswered" || !usage.quota) return "";
+  return `${numbersAgeLine(usage.fetchedAt)} Newer ones come by themselves.`.trim();
+}
+
+/**
  * One plain-text summary, for the agent's tool.
  *
  * @param {RelayUsage & { title?: string }} usage
@@ -308,12 +344,9 @@ export function usageText(usage) {
   const how = usage.kind === "subscription" ? "subscription" : usage.kind === "key" ? "API key" : "";
   lines.push(`${who}${how ? ` (${how}${usage.account ? `, ${usage.account}` : ""})` : ""}`);
   if (usage.reason) {
-    lines.push(REASON_TEXT[usage.reason] ?? usage.reason);
-    // A provider that did not answer still has its last known numbers, and they
-    // are printed with their age: the same two sentences the page's row carries.
-    if (usage.reason !== "unanswered" || !usage.quota) return lines.join("\n");
-    const age = numbersAgeLine(usage.fetchedAt);
-    if (age) lines.push(age);
+    const stale = staleLine(usage);
+    lines.push(stale || (REASON_TEXT[usage.reason] ?? usage.reason));
+    if (!stale) return lines.join("\n");
   }
   const quota = usage.quota;
   if (!quota) return lines.join("\n");
