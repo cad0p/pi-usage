@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [calver-released]
+## [0.13.0] - 2026-12-29
 
 <!-- USER-EDITABLE SECTION START -->
 **New: History in Pi Roam's Usage sheet.** See each piercloud's own chats by day or month for the last 7, 30 or 90 days, grouped by model with tokens, cost and chat counts. It reads each session store read-only and never reads chat text. Costs use providers' list prices; on a subscription plan, that is not money you paid.
