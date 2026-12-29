@@ -15,7 +15,11 @@ type Relayed = Row["shares"][number];
 
 /** A wording this page may differ by piercloud: the one reason whose own words name the relay, "unreadable", is worded
  * by the caller (switch.ts, GATE_UNREADABLE) on a piercloud where the numbers came from the providers themselves. */
-export type Copy = { readonly unreadable?: string };
+export type Copy = {
+	readonly unreadable?: string;
+	/** What the model list calls each account now, by id: a renamed one is in no rule. */
+	readonly models?: Readonly<Record<string, string>>;
+};
 
 /** The name the relay gives this account's entry in Pi Roam's model list (pc-tenant modelsjson.go, accountName). */
 function modelNameOf({ id, provider, label, nickname, number }: Relayed): string {
@@ -61,7 +65,7 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 		provider: quota?.label || usage.label || usage.provider,
 		name: usage.shares.length > 1 ? usage.shares.map(nameOf).join(" · ") : usage.nickname || `Account ${usage.number}`,
 		plan: quota?.plan ?? "",
-		chats: usage.shares.map((one) => ({ model: modelNameOf(one), ...topOf(one) })),
+		chats: usage.shares.map((one) => ({ model: copy.models?.[one.id] ?? modelNameOf(one), ...topOf(one) })),
 		windows: (quota?.windows ?? []).map((w) => {
 			const left = leftOf(w);
 			// Claude's "severity normal" is the colour in other words.
