@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -26,12 +27,16 @@ const good = (family, at, more = {}) => ({
 });
 const bad = (family, at, error, more = {}) => ({ ...good(family, at), ok: false, error, windows: [], ...more });
 
-/** A reader over answers by family, which can be changed between reads; `asked` has the families of each read. */
+/** A reader over answers by family, which can be changed between reads; `asked` has the families of each question. */
 function reader(answers) {
   const asked = [];
-  const collect = async ({ families, now }) => {
-    asked.push(families);
-    return { byFamily: Object.fromEntries(families.map((family) => [family, answers[family]?.(now) ?? [bad(family, now, "none", { notConfigured: true })]])) };
+  const collect = async ({ families, now, accountsOnly }) => {
+    if (!accountsOnly) asked.push(families);
+    const of = (family) => {
+      const results = answers[family]?.(now) ?? [bad(family, now, "none", { notConfigured: true })];
+      return accountsOnly && !results[0].notConfigured ? results.map(({ slot, identity }) => bad(family, now, "not asked yet", { slot, identity, asked: false })) : results;
+    };
+    return { byFamily: Object.fromEntries(families.map((family) => [family, of(family)])) };
   };
   let last = {};
   const read = async (after = 0, fresh = false) => {
@@ -56,11 +61,28 @@ test("Claude is asked every five minutes and the others every minute; a Refresh 
   assert.deepEqual([times("claude"), times("codex")], [2, 3]);
 });
 
-test("a new sign-in shows at the next read", async () => {
+test("a new sign-in is asked about at the next read, without Claude's five minutes", async () => {
   const { answers, read } = reader({});
   assert.deepEqual(await read(), []);
-  answers.claude = (at) => [good("claude", at)];
-  assert.deepEqual((await read(SECOND)).map(({ id }) => id), ["claude"]);
+  answers.claude = (at) => [good("claude", at, withUsed(10))];
+  assert.deepEqual((await read(SECOND)).map(used), [[10]]);
+  answers.claude = (at) => [good("claude", at, withUsed(10)), good("claude", at, { slot: "2", identity: "two", ...withUsed(20) })];
+  assert.deepEqual((await read(30 * SECOND)).map(used), [[10], [20]]);
+});
+
+test("numbers of an account that left go at once, also while its provider is left alone", async () => {
+  const { answers, read, times } = reader({ claude: (at) => [good("claude", at)], codex: (at) => [good("codex", at)] });
+  await read();
+  answers.claude = (at) => [bad("claude", at, "rate limited (HTTP 429); retry in 600s")];
+  answers.codex = answers.claude;
+  assert.equal((await read(6 * MINUTE))[0].quota.windows.length, 1);
+  // Somebody else signed in to Claude, and Codex was signed out.
+  answers.claude = (at) => [good("claude", at, { identity: "somebody else" })];
+  delete answers.codex;
+  const rows = await read(7 * MINUTE, true);
+  assert.deepEqual(rows.map(({ id, quota, reason }) => [id, quota, reason]), [["claude", null, "unanswered"]]);
+  assert.equal(times("claude"), 2);
+  assert.deepEqual((await read(17 * MINUTE)).map(used), [[40]]);
 });
 
 test("a provider asked too often is left alone for its pause, whatever a Refresh or its other account says", async () => {
@@ -103,9 +125,22 @@ test("another account in the same place, or an ended sign-in, never shows the nu
   answers.claude = (at) => [bad("claude", at, "HTTP 500: whatever", { expiresInMin: -5 })];
   const rows = Object.fromEntries((await read(6 * MINUTE)).map((row) => [row.id, row]));
   assert.deepEqual([rows.codex.quota, rows.codex.reason], [null, "unanswered"]);
-  assert.deepEqual([rows.devin.quota.error, used(rows.devin), rows.devin.reason], ["sign-in expired (HTTP 401)", [], ""]);
-  // What the provider wrote after its status stays here.
-  assert.deepEqual([rows.claude.quota.error, rows.claude.reason], ["HTTP 500", ""]);
+  assert.deepEqual([used(rows.devin), rows.devin.reason], [[], ""]);
+  assert.match(rows.devin.quota.error, /^The sign-in or key ran out/);
+  assert.deepEqual([used(rows.claude), rows.claude.reason], [[], ""]);
+  assert.match(rows.claude.quota.error, /^The sign-in or key ran out/);
+});
+
+test("a failure is told in fixed sentences, never in the provider's words, and only a passing one waits", async () => {
+  const told = async (error) => {
+    const [{ reason, quota }] = await reader({ codex: (at) => [bad("codex", at, error)] }).read();
+    return reason || quota.error;
+  };
+  assert.equal(await told("Go plan not active for this key's workspace (403 Bob's (private) team, HTTP 500)"), "This account can't read its usage, or its plan isn't active.");
+  assert.equal(await told("Codex usage request failed: HTTP 404: no such thing for Bob, timeout"), "The provider answered with an error (HTTP 404).");
+  assert.equal(await told("provider crashed: Unexpected token B in Bob"), "The usage could not be read.");
+  assert.equal(await told("Codex usage request failed: fetch failed: ENOTFOUND"), "unanswered");
+  assert.equal(await told("Codex usage request failed: HTTP 503: 401 Bob"), "unanswered");
 });
 
 test("every account is a row of its own, without an e-mail address in its name", async () => {
@@ -153,12 +188,23 @@ test("the engine tells accounts apart also while it pauses, and leaves Claude Co
   assert.equal(new Set(asked.identities).size, 2);
   assert.doesNotMatch(asked.identities.join(), /fake/);
   assert.deepEqual([paused.slots, paused.identities], [asked.slots, asked.identities]);
+  const here = (await collectQuota({ ...options, accountsOnly: true, fetchFn: () => assert.fail("no provider is asked") })).byFamily;
+  assert.deepEqual(here.mistral.map(({ identity, asked: was }) => [identity, was]), asked.identities.map((identity) => [identity, false]));
   for (const error of paused.errors) assert.match(error, /^backing off/);
   assert.ok(existsSync(lock));
 
-  // Without the option a profile's history would be looked for in the real home.
-  const found = await discoverWorkspaceId({ cookie: "fake", home, env: {}, allowBrowser: false, fetchFn: async () => jsonResponse({}, { status: 404 }) });
-  assert.equal(found.workspaceId, null);
+  const profile = join(home, ".mozilla/firefox/one");
+  mkdirSync(profile, { recursive: true });
+  writeFileSync(join(home, ".mozilla/firefox/profiles.ini"), "[Profile0]\nPath=one\nIsRelative=1\n");
+  writeFileSync(join(profile, "cookies.sqlite"), "");
+  const history = new DatabaseSync(join(profile, "places.sqlite"));
+  history.exec("create table moz_places (url text, title text, last_visit_date integer)");
+  history.exec("insert into moz_places values ('https://opencode.ai/workspace/wrk_SEEN/go', 'go', 1)");
+  history.close();
+  const search = { cookie: "fake", home, env: {}, platform: "linux", usersRoot: join(home, "none"), fetchFn: async () => jsonResponse({}, { status: 404 }) };
+  assert.equal((await discoverWorkspaceId({ ...search, allowBrowser: false })).workspaceId, null);
+  // The history is there to be found.
+  assert.equal((await discoverWorkspaceId(search)).workspaceId, "wrk_SEEN");
 });
 
 test("the Pi Roam plugin in the npm package stands alone and sends no e-mail address; a piercloud's has no engine", async (t) => {

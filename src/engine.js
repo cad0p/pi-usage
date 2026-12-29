@@ -263,6 +263,9 @@ const MERGE_SHARED = {
  *     One result per credential, each with `identity` (whose it is, as a hash):
  *     also while the family is paused, and without merging shared budgets. For a
  *     caller that keeps the last numbers of each account itself.
+ *   accountsOnly?: boolean,
+ *     Asks no provider: which accounts are here, as `perAccount` results with
+ *     `asked: false`.
  *   localStats?: boolean | import("./local/pi-sessions.js").LocalStatsOptions,
  *     Local token statistics from Pi's session files. Off unless asked for, so
  *     tests and library callers never read a real home directory; the CLI turns
@@ -427,6 +430,26 @@ export async function collectQuota(options = {}) {
         return;
       }
 
+      const unasked = (credential, error) => ({
+        ...degradedResult({
+          family,
+          label: LABEL_BY_FAMILY[family] ?? family,
+          // Keep the identity visible while paused: "unknown" on screen is
+          // worse than a stale-but-labelled account.
+          account: displayIdentity(credential),
+          error,
+          source: credential.source,
+          now,
+        }),
+        ...(options.perAccount || options.accountsOnly
+          ? { sourceKind: credential.sourceKind, slot: credential.slot ?? null, identity: identityOf(credential), asked: false }
+          : {}),
+      });
+      if (options.accountsOnly) {
+        await emitFamily(family, credentials.map((credential) => unasked(credential, "not asked yet")));
+        return;
+      }
+
       // A family that is currently throttled is skipped entirely, so the
       // caller's sticky layer can republish the previous good snapshot instead
       // of adding more pressure to a rate-limited endpoint.
@@ -434,33 +457,19 @@ export async function collectQuota(options = {}) {
       // Authentication failures supersede throttling: if any credential for this
       // family is already known to be expired, waiting out a rate limit is useless
       // and misleading. We clear backoff immediately so the auth failure surfaces.
+      // Not for a `perAccount` caller: there one old account would end the others' pause.
       const hasExpiredToken = credentials.some((credential) => {
         const freshness = checkFreshness(credential, now);
         return !freshness.fresh;
       });
-      if (hasExpiredToken || options.force) {
+      if ((hasExpiredToken && !options.perAccount) || options.force) {
         clearBackoff(family, { env, home: options.home });
       }
 
       const throttle = backoffState(family, { now, env, home: options.home });
       if (throttle.active && !options.force) {
-        const paused = (credential) =>
-          degradedResult({
-            family,
-            label: LABEL_BY_FAMILY[family] ?? family,
-            // Keep the identity visible while paused: "unknown" on screen is
-            // worse than a stale-but-labelled account.
-            account: displayIdentity(credential),
-            error: `backing off after a throttle: next attempt in ${throttle.secondsLeft}s`,
-            source: credential.source,
-            now,
-          });
-        await emitFamily(
-          family,
-          options.perAccount
-            ? credentials.map((credential) => ({ ...paused(credential), sourceKind: credential.sourceKind, slot: credential.slot ?? null, identity: identityOf(credential) }))
-            : [paused(credentials[0])],
-        );
+        const error = `backing off after a throttle: next attempt in ${throttle.secondsLeft}s`;
+        await emitFamily(family, (options.perAccount ? credentials : credentials.slice(0, 1)).map((credential) => unasked(credential, error)));
         return;
       }
 
@@ -601,13 +610,13 @@ export async function collectQuota(options = {}) {
 
 /**
  * Whose credential this is, as a hash. An OAuth token changes at every renewal, so it counts only when nothing else
- * says whose it is.
+ * says whose it is. The plan counts because Claude Code's accounts under one e-mail address differ in nothing else here.
  *
- * @param {Partial<import("./auth/pi-auth.js").PiCredential>} credential
+ * @param {Partial<import("./auth/pi-auth.js").PiCredential> & { rateLimitTier?: string | null }} credential
  * @returns {string}
  */
-function identityOf({ kind, sourceKind, email, accountId, projectId, key, access }) {
-  const who = [sourceKind, kind, email, accountId, projectId, key, email || accountId ? null : access];
+function identityOf({ kind, sourceKind, email, accountId, projectId, planType, rateLimitTier, key, access }) {
+  const who = [sourceKind, kind, email, accountId, projectId, planType, rateLimitTier, key, email || accountId ? null : access];
   return createHash("sha256").update(JSON.stringify(who.map((part) => part ?? null))).digest("hex").slice(0, 16);
 }
 
