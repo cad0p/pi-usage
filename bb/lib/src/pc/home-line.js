@@ -66,7 +66,10 @@ export const NO_LIMITS = "no usage limits were reported";
 export function resetText(w) {
   if (!w.resetsAt) return "";
   const left = Math.max(0, Math.round((Date.parse(w.resetsAt) - Date.now()) / 1000));
-  return humanReset(left).replace(/^reset/, "resets");
+  // "resets in 3h" reads after the comma; "resetting now" (a window at or
+  // past its reset, model.js humanReset) and "reset unknown" already read as
+  // they are and must not be re-prefixed into "resetsting now".
+  return humanReset(left).replace(/^reset in /, "resets in ");
 }
 
 /**
