@@ -26,7 +26,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { ANSWER_ENTRY, answerKeyOf, answerOf, type Answered } from "./history-answers.ts";
+import { ANSWER_ENTRY, answerKeyOf, answerOf, type Answered, personOfInput } from "./history-answers.ts";
 import { usagePlugin } from "./plugin.ts";
 
 /** A worker facet's own call context (Durable's, as pc-cache-miss names it). */
@@ -40,6 +40,13 @@ export default defineFacet((host) => {
 		const busy = self.writable(0);
 		// What keeps this worker alive while a row is being written: the same count pc-cache-miss keeps.
 		self.contribute(WorkerBusy, busy);
+
+		/**
+		 * Who the chat belongs to as far as this worker can tell: the person who last sent it an input (`personOfInput`).
+		 * A sub-agent's own answer is handed down from the person whose message started the run, and a chat no person has
+		 * written in keeps "" — nobody's, never the reader's.
+		 */
+		let who = "";
 
 		/** The chat's main conversation: the one Durable's root names when a report has not landed yet. */
 		const mainOf = (): ConversationId | undefined => {
@@ -59,6 +66,7 @@ export default defineFacet((host) => {
 			const conversation = String(entry.conversationId);
 			const number = Number(entry.id);
 			const row = answerOf(entry.model?.[0] as Answered | undefined, {
+				person: who,
 				conversation,
 				entry: number,
 				fallbackAt: Date.now(),
@@ -101,8 +109,12 @@ export default defineFacet((host) => {
 				seen = open.durable.observeCommits({
 					advance: ({ changes }: CommitPublication) => {
 						for (const change of changes) {
-							if (change.type !== "entry" || !AssistantEntry.is(change.value)) continue;
+							if (change.type !== "entry") continue;
 							const entry = change.value;
+							// An input says who spoke here: every answer after it belongs to that person (history-answers.ts).
+							const said = personOfInput(entry);
+							if (said !== "") who = said;
+							if (!AssistantEntry.is(entry)) continue;
 							next(open, () => keep(open, entry, ctx));
 						}
 					},

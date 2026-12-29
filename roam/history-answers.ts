@@ -20,6 +20,12 @@ export const ANSWER_ENTRY = "pc.usage.answer";
 /** What one answer spent, as the worker writes it into the chat's main conversation: no person (a worker does not know
  * the chat's person; the server books it under the person the chat belongs to) and no text. */
 export type AnswerData = {
+	/**
+	 * The person this answer belongs to: the person who sent the input it answered, as the input's own `author` says; "" when
+	 * no person has spoken in the chat (then the row is nobody's and is shown to nobody). NEVER the person who opens the
+	 * page: two people reading one shared chat must not both be charged for it.
+	 */
+	readonly person: string;
 	/** The conversation that answered: the main chat's own, or a sub-agent's. */
 	readonly conversation: string;
 	/** The answer's entry id inside that conversation: the key that makes one answer one row. */
@@ -36,8 +42,19 @@ export type AnswerData = {
 	readonly cost: number;
 };
 
-/** A row as this plugin's own table keeps it: the answer, and the person and chat it belongs to. */
-export type AnswerRow = AnswerData & { readonly person: string; readonly session: string };
+/** A row as this plugin's own table keeps it: the answer, and the chat it belongs to. */
+export type AnswerRow = AnswerData & { readonly session: string };
+
+/**
+ * The person an input entry says sent it, or "" when this entry is no input or its sender is not a person (an agent
+ * below, a plugin, a chat message another conversation drew). Read from `data.author`, the one field every input the
+ * harness places carries (`InputData.author`), and from nothing else: no text of a chat is looked at.
+ */
+export function personOfInput(entry: { readonly data?: unknown } | undefined): string {
+	const data = entry?.data as { readonly author?: { readonly kind?: string; readonly person?: unknown } } | undefined;
+	const author = data?.author;
+	return author?.kind === "person" && typeof author.person === "string" ? author.person : "";
+}
 
 /** A spend of `usage` as one row's counts, or none when the message carries no usage at all. */
 type Usage = {
@@ -71,7 +88,7 @@ function count(value: unknown): number {
  */
 export function answerOf(
 	message: Answered | undefined,
-	place: { readonly conversation: string; readonly entry: number; readonly fallbackAt: number },
+	place: { readonly person: string; readonly conversation: string; readonly entry: number; readonly fallbackAt: number },
 ): AnswerData | undefined {
 	if (message === undefined || message.usage === undefined) return undefined;
 	const usage = message.usage;
@@ -85,6 +102,7 @@ export function answerOf(
 	if (tokens === 0) return undefined;
 	const at = count(message.timestamp) || place.fallbackAt;
 	return {
+		person: place.person,
 		conversation: place.conversation,
 		entry: place.entry,
 		at,

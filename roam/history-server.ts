@@ -23,12 +23,15 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { serveSelections, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { History } from "./contract.ts";
 import { ANSWER_ENTRY, type AnswerData } from "./history-answers.ts";
 import { type AnswerSeenRow, rowsOf } from "./history.ts";
-import { type ReadRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
+import { readStore } from "./history-pass.ts";
+import { type AnswerSpentRow, type ReadRow, type WalkedRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
 import { bucketAfter, bucketOf, windowStart } from "./lib/src/pc/history-rows.js";
 import { usagePlugin } from "./plugin.ts";
 
@@ -49,6 +52,9 @@ const WINDOWS = 200;
 const PAGE = 100;
 const PAGES = 8;
 
+/** How many session stores one pass reads: a few at a time, so a page opened on a Pi with hundreds of chats answers at once. */
+const STORES_PER_PASS = 4;
+
 /** The most rows a window reads out of one table (a bucket's chats are counted from them, so a huge one is short). */
 const ROWS_MAX = 20_000;
 
@@ -60,6 +66,19 @@ const LIMITS = "Every answer counts on its own day, sub-agents included. A chat 
 
 /** A chat a pass may count: its own session, its last activity, its main conversation. */
 type Chat = { readonly session: SessionId; readonly at: number; readonly conversation: string };
+
+/**
+ * The session stores of this Pi, by the session each folder is named after (Pi Roam's own layout,
+ * `src/migrate/migrate.ts:160`): what the past pass reads. None when this Pi has no workers folder yet.
+ */
+async function storesOf(dataDir: string): Promise<string[]> {
+	try {
+		const found = await readdir(join(dataDir, "workers"), { withFileTypes: true });
+		return found.filter((one) => one.isDirectory()).map((one) => one.name).sort();
+	} catch {
+		return [];
+	}
+}
 
 /** An entry as the conversation view answers it: Durable's, narrowed to what a row is read from. */
 type Stored = { readonly id: unknown; readonly kind: string; readonly data?: unknown };
@@ -76,6 +95,8 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 		(_params, principal, _admitted, self) => {
 			const store = self.get(HistoryStore, {});
 			const things = self.get(Things, {});
+			// Where this Pi keeps its chats' own stores: Pi Roam's data directory, the one its server was started with.
+			const dataDir = self.registry(ServerRuntime).value.dataDir;
 			// Whose rows these are: the person signed in (a page of their own), never a row of someone else's.
 			const person = principal.kind === "person" ? String(principal.person) : "";
 
@@ -123,9 +144,10 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 			 * also the ones that are no answer, so the second pass starts where the first stopped. A chat whose view has not
 			 * arrived is left for the next pass: nothing is booked that was not read.
 			 */
-			const book = async (chat: Chat, mark: number, ctx): Promise<number> => {
+			const book = async (chat: Chat, mark: number, ctx): Promise<{ answers: number; nameless: number }> => {
 				const held = await ctx.get(AgentConversation, { session: chat.session, conversation: chat.conversation });
-				const rows: AnswerSeenRow[] = [];
+				const rows: AnswerSpentRow[] = [];
+				let nameless = 0;
 				let upTo = mark;
 				for (let page = 0; page < PAGES; page += 1) {
 					const answered = await held.entries(
@@ -138,21 +160,14 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 						if (item.kind !== ANSWER_ENTRY) continue;
 						const data = item.data as AnswerData | undefined;
 						if (data === undefined) continue;
-						rows.push({ ...data, person, session: String(chat.session), conversation: String(chat.conversation) } as AnswerSeenRow);
+						// The row's own person, as the worker wrote it down: never the person reading this page.
+						if (data.person === "" || data.person === undefined) nameless += 1;
+						rows.push({ ...data, person: data.person ?? "" } as AnswerSpentRow);
 					}
 					if (!answered.more) break;
 				}
-				await store.book(
-					{
-						person,
-						session: chat.session,
-						conversation: chat.conversation,
-						upTo,
-						rows: rows.map(({ person: _person, session: _session, conversation: _conversation, ...row }) => row),
-					},
-					ctx,
-				);
-				return rows.length;
+				await store.book({ session: chat.session, conversation: chat.conversation, upTo, rows }, ctx);
+				return { answers: rows.length, nameless };
 			};
 
 			return {
@@ -166,6 +181,23 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				catchUp: async ({ limit }, ctx) => {
 					const { chats, walked, capped } = await chatsOf(ctx);
+					// THE PAST, ONCE (history-pass.ts): a few session stores per call, each read read-only, each marked when it is
+					// read whole, so a page opened on a Pi with years of chats answers at once and the sum fills itself in.
+					const passed = new Map(
+						((await store.walked.all.page({}, ROWS_MAX, ctx)).items as readonly WalkedRow[]).map((row) => [row.store, row.upTo]),
+					);
+					const stores = (await storesOf(dataDir)).filter((one) => !passed.has(one));
+					let walkedNow = 0;
+					let pastNameless = 0;
+					for (const session of stores.slice(0, STORES_PER_PASS)) {
+						const read = readStore(join(dataDir, "workers", session, "store.sqlite"));
+						// A store a chat is writing right now answers nothing: it is left for the next pass, unmarked.
+						if (read === undefined) continue;
+						await store.add({ session: session as SessionId, rows: read.answers }, ctx);
+						await store.walkedTo({ store: session, upTo: read.upTo }, ctx);
+						walkedNow += 1;
+						if (read.answers.some((one) => one.person === "")) pastNameless += 1;
+					}
 					const marks = new Map(
 						((await store.reads.all.page({}, ROWS_MAX, ctx)).items as readonly ReadRow[]).map((row) => [markOf(row), row.upTo]),
 					);
@@ -175,9 +207,10 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 						.filter(({ session, conversation, at }) => (marks.get(markOf({ session: String(session), conversation })) ?? 0) < at)
 						.sort((a, b) => b.at - a.at)
 						.slice(0, limit ?? PASS);
-					let answers = 0;
+					let nameless = 0;
 					for (const chat of due) {
-						answers += await book(chat, marks.get(markOf({ session: String(chat.session), conversation: chat.conversation })) ?? 0, ctx);
+						const booked = await book(chat, marks.get(markOf({ session: String(chat.session), conversation: chat.conversation })) ?? 0, ctx);
+						nameless += booked.nameless > 0 ? 1 : 0;
 					}
 					// How far it got, read from the marks as they are now: a chat counts when its mark has reached its activity.
 					const after = new Map(
@@ -186,11 +219,22 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const left = chats.filter(
 						({ session, conversation, at }) => (after.get(markOf({ session: String(session), conversation })) ?? 0) < at,
 					).length;
+					// One line for chats whose answers belong to nobody readable: they are in no person's rows, and a sum that
+					// silently left them out would be a lie (brief 2b).
+					const lines = [capped ? `Counting your ${walked} most recently active chats.` : ""];
+					const passLine =
+						stores.length === 0
+							? ""
+							: `Reading the chats' own stores: ${passed.size + walkedNow} of ${passed.size + stores.length}.`;
+					lines.push(passLine);
+					if (pastNameless > 0 || nameless > 0) {
+						lines.push(`${pastNameless + nameless} of these chats were written in by nobody a page can name: their answers are in no one's rows.`);
+					}
 					return {
 						counted: chats.length - left,
 						chats: chats.length,
-						done: left === 0,
-						problem: capped ? `Counting your ${walked} most recently active chats.` : "",
+						done: left === 0 && stores.length === 0,
+						problem: lines.filter((line) => line !== "").join(" "),
 					};
 				},
 			};
