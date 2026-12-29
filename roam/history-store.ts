@@ -3,19 +3,21 @@
 // params named a caller), so the store is a local and every reader and writer — the History remote below — goes
 // through it: the queries as list sources, the booking as its one method.
 //
-// THE ONE RULE of the numbers: they come from a conversation's own `pi.usage` (its models), booked where a chat is
-// first seen — to the day it last moved — and after that to today. The delta is always against the ledger this store
-// remembers for that chat, inside one transaction, so two passes at once cannot book the same tokens twice.
+// THE ONE RULE of the numbers: ONE ROW PER FINISHED MODEL ANSWER, with the answer's own time (history-answers.ts), booked
+// under the person the chat belongs to and the chat it belongs to. Nothing is rebuilt from a chat's totals any more: a
+// chat's ledger (`pi.usage`) has no date and no sub-agent's spend, which is exactly what made the old page say "10 chats
+// in 30 days" while more had answered. An answer the live half and the pass over what was already stored both reach is
+// still one row: the key is [person, session, conversation, entry].
 import {
 	and,
+	arr,
 	bool,
+	eq,
 	type Context,
 	type FacetHost,
 	gte,
 	int,
-	json,
 	lt,
-	map,
 	method,
 	num,
 	obj,
@@ -24,38 +26,51 @@ import {
 	query,
 	SessionId,
 	str,
-	unknown,
 } from "@earendil-works/pi-roam/v1";
-import { bookingOf } from "./history.ts";
 import { usagePlugin } from "./plugin.ts";
 
-/** One model's spend in one UTC day: the only thing `read` draws. */
-const SpendDay = usagePlugin.table("spend-day", {
+/** One finished model answer: the row this history is made of. */
+const Answer = usagePlugin.table("answer", {
 	version: 1,
-	columns: { at: int(), model: str(), input: num(), output: num(), cacheRead: num(), cacheWrite: num(), tokens: num(), cost: num() },
-	key: ["at", "model"],
+	columns: {
+		person: str(),
+		session: SessionId,
+		conversation: str(),
+		entry: int(),
+		at: num(),
+		provider: str(),
+		model: str(),
+		input: num(),
+		output: num(),
+		cacheRead: num(),
+		cacheWrite: num(),
+		tokens: num(),
+		cost: num(),
+	},
+	key: ["person", "session", "conversation", "entry"],
 });
 
-/** That chat `session` spent on `model` that day: one row per chat and model and day, so a bucket counts a chat once. */
-const ChatDay = usagePlugin.table("chat-day", {
+/**
+ * How far one chat's answers have been read out of its main conversation, in entry ids: the pass reads only what is
+ * newer, so a chat with a thousand answers is paid for once.
+ */
+const Read = usagePlugin.table("answer-read", {
 	version: 1,
-	columns: { at: int(), model: str(), session: SessionId },
-	key: ["at", "model", "session"],
+	columns: { session: SessionId, conversation: str(), upTo: num() },
+	key: ["session", "conversation"],
 });
 
-/** What was booked for one chat: the last activity seen, the day it was booked to, and its ledger as it was. */
-const BookedChat = usagePlugin.table("booked-chat", {
-	version: 1,
-	columns: { session: SessionId, at: num(), day: num(), ledger: json(map(unknown()), { version: 1 }) },
-	key: ["session"],
-});
+/** A window's arguments: the person it is read for, and two epoch milliseconds. */
+const Between = obj({ person: str(), from: int({ min: 0 }), to: int({ min: 0 }) });
 
-/** A window's arguments: two ends, both epoch milliseconds, the day's midnight at each end. */
-const Between = obj({ from: int({ min: 0 }), to: int({ min: 0 }) });
-
-/** One line of the spend table, as a reader gets it. */
-export const SpentLine = obj({
-	at: int(),
+/** One answer as a reader gets it. */
+export const AnswerLine = obj({
+	person: str(),
+	session: SessionId,
+	conversation: str(),
+	entry: num(),
+	at: num(),
+	provider: str(),
 	model: str(),
 	input: num(),
 	output: num(),
@@ -65,88 +80,114 @@ export const SpentLine = obj({
 	cost: num(),
 });
 
-/** One line of the chats' table, as a reader gets it. */
-export const SeenLine = obj({ at: int(), model: str(), session: SessionId });
+/** How far one chat has been read, as a reader gets it. */
+export const ReadLine = obj({ session: SessionId, conversation: str(), upTo: num() });
 
-/** One chat's booked ledger, as a reader gets it. */
-export const BookedLine = obj({ session: SessionId, at: num(), day: num(), ledger: map(unknown()) });
+/** One answer's counts, as the booking takes them (the person and the chat are the booking's own). */
+const AnswerSpent = obj({
+	entry: int(),
+	at: num(),
+	provider: str(),
+	model: str(),
+	input: num(),
+	output: num(),
+	cacheRead: num(),
+	cacheWrite: num(),
+	tokens: num(),
+	cost: num(),
+});
 
 /** The tool name a reader of these lines goes by. */
-export type SpentRow = { at: number; model: string; input: number; output: number; cacheRead: number; cacheWrite: number; tokens: number; cost: number };
-export type SeenRow = { at: number; model: string; session: string };
-export type BookedRow = { session: string; at: number; day: number; ledger: Record<string, unknown> };
+export type AnswerSpentRow = {
+	entry: number;
+	at: number;
+	provider: string;
+	model: string;
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	tokens: number;
+	cost: number;
+};
+export type AnswerSeenRow = AnswerSpentRow & { person: string; session: string; conversation: string };
+export type ReadRow = { session: string; conversation: string; upTo: number };
 
-/** The history's own store: the three tables' lines, and the one write (a chat's delta booked). */
+/** The history's own store: the answers' lines, how far each chat was read, and the one write (a chat's answers booked). */
 export const HistoryStore = usagePlugin.local("history-store", {
 	version: 1,
 	params: {},
 	members: {
-		/** The spend of every day in [`from`, `to`), one line per model. */
-		spend: queries(SpentLine, { between: Between }),
-		/** The chats that spent anything in [`from`, `to`), one line per chat and model and day. */
-		seen: queries(SeenLine, { between: Between }),
-		/** Every chat booked so far, with the ledger each was booked at. */
-		booked: queries(BookedLine, { all: obj({}) }),
+		/** Every answer of person `person` in [`from`, `to`), the window's own rows. */
+		answers: queries(AnswerLine, { between: Between }),
+		/** How far every chat has been read so far. */
+		reads: queries(ReadLine, { all: obj({}) }),
 		/**
-		 * Books chat `session`'s ledger (`models`, its `pi.usage.models`) over what it was booked at before: the delta
-		 * into the day `bookingOf` names, one chat line per model and day, and the ledger kept for the next pass.
-		 * Answers whether it wrote anything.
+		 * Books the answers of chat (`session`, `conversation`) that is not stored yet, under `person`, and moves the
+		 * chat's read mark to `upTo` in the same transaction. Answers already stored under that key are left as they are,
+		 * so the live half and the pass over what was already stored can both reach one answer and it stays one row.
 		 */
-		book: method(obj({ session: SessionId, at: num(), models: map(unknown()), now: num() }), obj({ booked: bool() })),
+		book: method(
+			obj({ person: str(), session: SessionId, conversation: str(), upTo: num(), rows: arr(AnswerSpent) }),
+			obj({ added: num() }),
+		),
 	},
 });
 
-/** Serves the store on `host`: its three tables' queries, its booking. */
+/** Serves the store on `host`: its two tables' queries, its booking. */
 export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(HistoryStore, (_params, self) => {
-		const spend = self.table(SpendDay);
-		const seen = self.table(ChatDay);
-		const booked = self.table(BookedChat);
+		const answers = self.table(Answer);
+		const reads = self.table(Read);
 		return {
-			spend: self.queries(
-				spend,
-				{ reads: ["at", "model", "input", "output", "cacheRead", "cacheWrite", "tokens", "cost"] },
-				{ between: ({ from, to }) => query(SpendDay).where((row) => and(gte(row.at, from), lt(row.at, to))) },
+			answers: self.queries(
+				answers,
+				{
+					reads: [
+						"person",
+						"session",
+						"conversation",
+						"entry",
+						"at",
+						"provider",
+						"model",
+						"input",
+						"output",
+						"cacheRead",
+						"cacheWrite",
+						"tokens",
+						"cost",
+					],
+				},
+				{
+					between: ({ person, from, to }: { person: string; from: number; to: number }) =>
+						query(Answer).where((row) => and(eq(row.person, person), gte(row.at, from), lt(row.at, to))),
+				},
 			),
-			seen: self.queries(
-				seen,
-				{ reads: ["at", "model", "session"] },
-				{ between: ({ from, to }) => query(ChatDay).where((row) => and(gte(row.at, from), lt(row.at, to))) },
-			),
-			booked: self.queries(booked, { reads: ["session", "at", "day", "ledger"] }, {
-				all: (_none: Record<string, never>) => query(BookedChat),
-			}),
+			reads: self.queries(reads, { reads: ["session", "conversation", "upTo"] }, { all: (_none: Record<string, never>) => query(Read) }),
 			book: async (
-				{ session, at, models, now }: { session: SessionId; at: number; models: Record<string, unknown>; now: number },
+				{
+					person,
+					session,
+					conversation,
+					upTo,
+					rows,
+				}: { person: string; session: SessionId; conversation: string; upTo: number; rows: readonly AnswerSpentRow[] },
 				ctx: Context,
 			) => {
-				let wrote = false;
+				let added = 0;
 				await self.tx(async (tx) => {
-					const last = await tx.get(booked, { session });
-					const booking = bookingOf(models, last?.ledger as Record<string, unknown> | undefined, { now, touchedAt: at });
-					for (const row of booking.rows) {
-						const one = await tx.get(spend, { at: row.at, model: row.model });
-						if (one === undefined) tx.put(spend, row);
-						else {
-							tx.update(spend, { at: row.at, model: row.model }, {
-								input: one.input + row.input,
-								output: one.output + row.output,
-								cacheRead: one.cacheRead + row.cacheRead,
-								cacheWrite: one.cacheWrite + row.cacheWrite,
-								tokens: one.tokens + row.tokens,
-								cost: one.cost + row.cost,
-							});
-						}
-						// One row per chat and model and day: a bucket counts a chat once however many passes it took.
-						if ((await tx.get(seen, { at: row.at, model: row.model, session })) === undefined) {
-							tx.put(seen, { at: row.at, model: row.model, session });
-						}
-						wrote = true;
+					for (const row of rows) {
+						const key = { person, session, conversation, entry: row.entry };
+						if ((await tx.get(answers, key)) !== undefined) continue;
+						tx.put(answers, { ...key, ...row });
+						added += 1;
 					}
-					if (last === undefined) tx.put(booked, { session, at, day: booking.day, ledger: models });
-					else tx.update(booked, { session }, { at, day: booking.day, ledger: models });
+					const held = await tx.get(reads, { session, conversation });
+					if (held === undefined) tx.put(reads, { session, conversation, upTo });
+					else if (upTo > held.upTo) tx.update(reads, { session, conversation }, { upTo });
 				}, ctx);
-				return { booked: wrote };
+				return { added };
 			},
 		};
 	});
