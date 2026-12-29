@@ -2,9 +2,10 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, hasRoom, type Latest, shownOf, usedUpOf } from "./latest.ts";
+import { firstOf, hasRoom, type Latest, shownOf } from "./latest.ts";
 import { humanDuration } from "./lib/src/model.js";
 import { messages } from "./plugin.ts";
+import { usedUpOf } from "./windows.ts";
 
 /** This device's clock, a minute at a time, so "in 48m" counts down between two reads. Nothing is asked. */
 function useMinute(): number {

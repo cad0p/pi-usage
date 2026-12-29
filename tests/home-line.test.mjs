@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeLine, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE } from "../bb/home-line.js";
+import { homeLine, lostSoon, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE } from "../bb/home-line.js";
 
 // The live bodies, verbatim, read same-origin in the shared browser on :9333
 // (2026-12-20) from GET /api/v1/plugins/pi-usage/http/usage — the one endpoint
@@ -119,4 +119,38 @@ test("the reason the server gave is the sentence, never dropped for a generic on
   // replaces it with a generic line loses the cause the person needs.
   assert.equal(homeLine({ provider: "", reason: "expired" }, "The sign-in expired; sign in again."), "The sign-in expired; sign in again.");
   assert.equal(homeLine({ provider: "", reason: "expired" }, "  The sign-in expired; sign in again.  "), "The sign-in expired; sign in again.");
+});
+
+const NOW = Date.parse("2026-12-29T12:00:00Z");
+const HOUR = 3600;
+const planWindow = (id, seconds, remainingPercent, hoursLeft, more = {}) => ({
+  id, windowSeconds: seconds, remainingPercent, resetsAt: new Date(NOW + hoursLeft * HOUR * 1000).toISOString(), ...more,
+});
+const week = (left, hours, more) => planWindow("weekly", 168 * HOUR, left, hours, more);
+const fiveHours = (left, hours) => planWindow("5h", 5 * HOUR, left, hours);
+const lost = (windows, usage = { kind: "plan" }) => lostSoon(usage, { windows }, NOW)?.id;
+
+test("lostSoon: a week in its last quarter with a quarter or more left", () => {
+  assert.equal(lost([week(25, 42)]), "weekly");
+  assert.equal(lost([week(24, 42)]), undefined, "too little left");
+  assert.equal(lost([week(90, 43)]), undefined, "too early");
+  assert.equal(lost([week(90, -1)]), undefined, "already over");
+  assert.equal(lost([week(90, 10, { resetsAt: null })]), undefined, "no end given");
+});
+
+test("lostSoon: never 5 hours, money or an API key", () => {
+  assert.equal(lost([fiveHours(100, 1)]), undefined);
+  assert.equal(lost([planWindow("api", 720 * HOUR, 90, 10, { money: true })]), undefined);
+  assert.equal(lost([week(90, 10)], { kind: "key" }), undefined);
+  assert.equal(lostSoon({ kind: "plan" }, null, NOW), null);
+});
+
+test("lostSoon: not while another empty window lasts as long, but after one that ends sooner", () => {
+  assert.equal(lost([week(90, 10), planWindow("monthly", 720 * HOUR, 0, 100)]), undefined);
+  assert.equal(lost([fiveHours(0, 2), week(90, 10)]), "weekly");
+});
+
+test("lostSoon: of two, the one that ends first; a window without a length goes by its name", () => {
+  assert.equal(lost([planWindow("monthly", 720 * HOUR, 80, 100), week(80, 20)]), "weekly");
+  assert.equal(lost([week(80, 20, { windowSeconds: null })]), "weekly");
 });

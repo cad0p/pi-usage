@@ -3,8 +3,9 @@
 // the idea, none of its code). Numbers and colours are the pi CLI's: percent left, bars that empty, green, yellow and red.
 import { Meter } from "@earendil-works/elanor-react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, type Latest, rowsOf, shownOf, usedUpOf, waitsFor } from "./latest.ts";
+import { firstOf, type Latest, shownOf } from "./latest.ts";
 import styles from "./usage.module.css";
+import { rowsOf, usedUpOf, waitsFor } from "./windows.ts";
 import type { Words } from "./words.ts";
 
 type Marks = { readonly here: AccountUsage | undefined; readonly first: AccountUsage | undefined; readonly words: Words };

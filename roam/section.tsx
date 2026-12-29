@@ -6,8 +6,9 @@ import { bool } from "@earendil-works/pi-roam/v1";
 import { KeyboardArrowDownIcon, plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { Accounts, Ring } from "./accounts.tsx";
 import type { AccountUsage } from "./contract.ts";
-import { type Latest, rowsOf, shownOf, useLatest, waitsFor } from "./latest.ts";
+import { type Latest, shownOf, useLatest } from "./latest.ts";
 import styles from "./usage.module.css";
+import { rowsOf, waitsFor } from "./windows.ts";
 import { useWords, type Words } from "./words.ts";
 
 /** Open or closed, per person on this device, as the panel's own folds are. */
