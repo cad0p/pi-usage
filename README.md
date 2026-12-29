@@ -7,6 +7,7 @@ One source of truth for quota: **the credentials Pi already owns**.
 >
 > * **OpenCode Go from the API key**: `GET https://opencode.ai/zen/go/v1/usage` returns the rolling (5h), weekly and monthly windows for the key Pi already stores, so no browser session is needed.
 > * **Mistral from the API key**: `GET https://api.mistral.ai/v1/billing/budget` and `/v1/billing/subscription`, the two reads the Vibe CLI makes for its usage gauge, return the monthly Vibe Code and API budgets and the plan for the key Pi already stores (`mistral`, and siblings such as `mistral-1-api`). They are read-only and cost no tokens.
+> * **Devin from pi-devin's own snapshot**: [`@buyong/pi-devin`](https://www.npmjs.com/package/@buyong/pi-devin) asks Devin for the account's daily and weekly quota at sign-in and before every Devin request, and shares the answer in `~/.pi/agent/pi-devin/account-usage.json`. pi-usage reads that file read-only and makes no Devin request of its own (Devin's usage call is a private CLI RPC that needs the CLI's device fingerprint). Each window says when it was read, and a window whose reset has passed since then shows no percentage.
 > * **Numbered accounts**: `auth.json` entries such as `opencode-go-2` … `opencode-go-14` (the [pi-fallback-provider](https://github.com/cad0p/pi-fallback-provider) sibling convention) are read as extra accounts of their base provider. The accounts of one provider are queried in parallel (8 at a time, `PI_QUOTA_ACCOUNT_CONCURRENCY` from 1 to 32), so 14 OpenCode Go keys cost about one round trip instead of fourteen. Every request carries `User-Agent: pi-usage/<version> (+https://github.com/cad0p/pi-usage)` unless a provider needs its own client string: OpenCode Go asks clients not to use a generic HTTP-library name, and Node's default is `node`.
 > * **One Omarchy tab per provider**: a multi-account provider shows each account's binding window (`#2 · Monthly`) in a single tab, and summarises failed accounts.
 > * **Tokens by day and by model**: the tokens Pi's own session files recorded are folded per provider and shown in `/usage`, in `--json` (`localStats`) and in the Omarchy records, at a bounded scan cost.
@@ -26,7 +27,10 @@ shuvquota, and it never writes to a credential file.
 | Terminal | `piquota` · `piquota --json` · `piquota --status` · `piquota --compact` |
 | Pi TUI | `/usage` |
 | External / `rp-host` / automation | `piquota --json` (structured JSON feed with `primaryWindowId` and countdowns) |
+| Pi Roam | a line in the side panel that opens to every account, and **Usage** in the command menu ([install](#install-the-pi-roam-plugin-from-npm)) |
 | Omarchy Bar Panel | `piquota omarchy` (or systemd user timer via `--omarchy-timer`) |
+| piercloud slice (bb + pi-durable) | `durable/` + `bb/` + `pc.json`, released as `pi-usage-<version>.tar.gz` on the `pc-v<version>` release: bb's own Provider usage card and an agent tool, fed by the slice's model relay, never by a key ([docs/PC.md](docs/PC.md)) |
+| piercloud slice (Pi Roam) | `roam/`, released beside it as `pi-usage-<version>-roam.tar.gz`: `/usage` for every account of the slice, asked at its provider through the slice's secret gate or, for an account that is still on the model relay, read from the relay, and a line in the side panel with the open chat's account that opens to all of them |
 
 > [!NOTE]
 > **Moshi Integration Removed in v0.11.0**: Previous versions included an integration with the Moshi mobile app and `moshi-hook`. Starting with v0.11.0, Moshi-specific commands and approval mirroring are removed in favor of direct local integrations such as `piquota --json` for `rp-host` / Rp-app and `piquota omarchy` for Omarchy.
@@ -80,11 +84,12 @@ shuvquota, and it never writes to a credential file.
 
 | Provider | Source | Endpoint | Result |
 | --- | --- | --- | --- |
-| Claude | Claude Code CLI store, else `anthropic.access` | `GET api.anthropic.com/api/oauth/usage` | ✅ 5h + weekly + plan |
-| Codex | `openai-codex.access` + `accountId` | `GET chatgpt.com/backend-api/wham/usage` | ✅ 5h + weekly + plan |
+| Claude | Claude Code CLI store, else `anthropic.access` | `GET api.anthropic.com/api/oauth/usage` | ✅ 5h + weekly + plan; an `api_key` sibling (`anthropic-1-api`) is a working pay-as-you-go account: no windows, a note, and its key is never sent (Anthropic serves no balance to API keys) |
+| Codex | `openai-codex.access` + `accountId` | `GET chatgpt.com/backend-api/wham/usage` | ✅ 5h + weekly + plan; an `api_key` sibling (`openai-codex-1-api`) is likewise a working pay-as-you-go account whose key is never sent |
 | Antigravity | `google-antigravity.access` (or legacy `antigravity`) + `projectId` | `POST cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` | ✅ Gemini + Claude/GPT buckets, **with in-memory refresh** |
 | OpenCode Go | `opencode-go.key`, numbered siblings included | `GET opencode.ai/zen/go/v1/usage` | ✅ 5h + weekly + monthly per account; the session cookie and SSR dashboard are a base-account fallback |
-| Mistral | `mistral.key`, numbered siblings included | `GET api.mistral.ai/v1/billing/budget` + `/v1/billing/subscription` | ✅ Vibe monthly + API monthly + plan per key; without the `see_org_inference_usage` permission the plan alone, with a note. Keys of one organisation share its budgets, so they show the same numbers |
+| Mistral | `mistral.key`, numbered siblings included | `GET api.mistral.ai/v1/billing/budget` + `/v1/billing/subscription` | ✅ Vibe monthly + API monthly + plan per key; without the `see_org_inference_usage` permission the plan alone, with a note. Keys of one organisation answer the same budgets, so they are shown as one row labelled with every key (`#1 · #1-api`). Mistral exposes no organisation id, so the match is on the answers, and a budget at exactly 0 % or 100 % (which two organisations can share) never merges |
+| Devin | `devin.access` + `devin.devin.apiServerURL` (from `@buyong/pi-devin`'s `/login`), never sent | none: reads `<agent dir>/pi-devin/account-usage.json`, which pi-devin writes at sign-in and before each Devin request | ✅ daily + weekly, `as of` the last Devin request; a window reset since then shows no percentage; a snapshot of another sign-in (pi-devin's `scope` hash differs) is not shown; a credit-billed account shows its billing strategy. pi-devin keeps one snapshot, for its current sign-in, so a second Devin slot (`devin-2`) on another account reads as "another sign-in" |
 | GitHub Actions (opt-in) | Authenticated `gh` CLI | `gh api /organizations/<org>/settings/billing/usage/summary?product=Actions` | ✅ org-wide monthly Linux minutes, plan-derived allowance |
 
 Four findings worth recording, each of which cost a wrong hypothesis:
@@ -190,6 +195,18 @@ If you live inside Pi and use Omarchy, the extension publishes each
 provider's record in-process as soon as that family finishes, then prunes stale
 records once the complete refresh settles. Choose `install.sh` when you want the
 CLI in a terminal, or background sync while Pi is not running.
+
+### Install the Pi Roam plugin from npm
+
+```bash
+pi-roam plugin install npm:@cad0p/pi-usage
+```
+
+It shows the accounts that are signed in with the pi CLI or Claude Code on the
+machine Pi Roam runs on. An account signed in only inside Pi Roam doesn't show:
+Pi Roam gives its keys to no plugin. Only the owner of that Pi Roam sees the numbers;
+keys, tokens and e-mail addresses never reach the page. Claude is asked every five minutes at
+most, the others every minute, and the browser's cookies and history are never read.
 
 ### Manual Install / Development
 
@@ -363,9 +380,10 @@ under both.
 A provider with several accounts is shown as one header (`OP-Go · 7 of 14 accounts
 ok`) plus one line per account with every window and its reset, e.g.
 `#2 ● session 2% (10m) · week 10% (6d) · month 90% (19d)`, or the reason it failed
-(`key rejected`, `no Go plan`). The base entry in `auth.json` (`opencode-go`) has
-no number, so its label column is blank; only real sibling slots (`opencode-go-2`
-…) are numbered `#2` … `#14`. The leading glyph is the fullest window's band. The
+(`key rejected`, `no Go plan`). The base entry in `auth.json` (`opencode-go`) is the
+family's first account, `#1`; sibling slots (`opencode-go-2` …) are numbered
+`#2` … `#14`, and a lone account prints no number. A `<base>-1` sibling
+beside the base would be a second `#1`, so the report warns to renumber it. The leading glyph is the fullest window's band. The
 overlay and the pinned panel are rendered as components, so Pi's ten-line cap on
 plain widgets never truncates them.
 
@@ -387,7 +405,8 @@ the numbers are not shown twice. See [the rail slot](#the-gentle-pi-rail-slot).
 
 * each name is painted with its **own brand colour** — Claude `#D97757`, Codex
   `#10A37F`, Antigravity `#4285F4`, OpenCode `#007AFF`, Mistral `#FA520F` (its row,
-  the Vibe budget, appears only when a Mistral key is configured);
+  the Vibe budget, appears only when a Mistral key is configured), Devin `#6E56CF`
+  (its row, the daily window, appears only when a Devin login is configured);
 * the numbers are **used**, not remaining, and the semaphore is both colour and
   shape (`○` plenty left → `◔` → `◕` → `●` nearly spent), so it still reads on a
   colourblind or mono terminal;
@@ -532,7 +551,8 @@ Rp suite) without external network daemons or closed-source intermediaries:
 
 A provider may also carry a top-level `note` when it answered but has no windows
 to show, such as a Mistral key without the `see_org_inference_usage` permission
-(`"ok": true`, `"windows": []`, the plan, and the reason in `note`).
+(`"ok": true`, `"windows": []`, the plan, and the reason in `note`), or a Devin
+snapshot whose windows have all reset since it was read.
 
 The token part of the same report is abridged here (`recentDays` always carries
 seven entries, oldest first, today last):
@@ -570,7 +590,7 @@ stale without triggering rate limits:
 | Family | Clock |
 | --- | --- |
 | Claude | **300 s** (`--claude-ttl`) |
-| Codex, Antigravity, OpenCode Go, Mistral | **60 s** (`--fetch-ttl`) |
+| Codex, Antigravity, OpenCode Go, Mistral, Devin | **60 s** (`--fetch-ttl`) |
 
 `src/refresh.js` keeps a timestamp per family, requests only what is past its own
 clock, and merges the result back into the canonical report. `src/sticky.js`
@@ -583,7 +603,7 @@ credential) are never masked.
 Omarchy 4.0.4's **Agents** bar panel draws every `*.json` record in
 `${XDG_STATE_HOME:-~/.local/state}/omarchy/agents/usage/`, whoever wrote it.
 `piquota omarchy` (opt-in, one shot) writes one record per provider piQuota can
-read, so Claude, Codex, Antigravity, OpenCode Go and Mistral all get a tab:
+read, so Claude, Codex, Antigravity, OpenCode Go, Mistral and Devin all get a tab:
 
 ```bash
 piquota omarchy                  # write pi-claude.json, pi-codex.json, ... once
@@ -602,9 +622,8 @@ piquota omarchy                  # write pi-claude.json, pi-codex.json, ... once
   `auth.json`) still gets **one** record: every healthy account contributes only
   the window that constrains it, titled `#<slot> · Session|Weekly|Monthly`, and
   failed accounts add no rows but are summarised by reason, e.g.
-  `#8–#10 key rejected · #11–#14 no Go plan`. The unnumbered base entry keeps a
-  blank `id` and its limits are untitled; only real sibling slots carry
-  `#<slot>`. The same record also carries
+  `#8–#10 key rejected · #11–#14 no Go plan`. The base entry's `id` is `#1`
+  and its limits are titled like any other slot's. The same record also carries
   `accounts[{id, ok, status, limits}]` with every window of every account
   (`status` is a short reason such as `Key rejected` for a failed one), which
   Omarchy's built-in panel ignores and this package's own plugin draws.
@@ -658,8 +677,33 @@ is a collapsible section of one scrolling panel.
   `On` or `Off`, where `Off` never runs them), so keeping both never doubles the
   work.
 
-Install it by linking it into Omarchy's plugin directory; the link points into
-the pi package when there is one, so `pi update` updates the plugin too:
+There are two install paths for the same plugin id; choose one.
+
+The GitHub path is a real git clone managed by Omarchy:
+
+```bash
+omarchy plugin add https://github.com/cad0p/pi-usage --enable
+omarchy bar put cad0p.pi-usage --after omarchy.agents  # optional: right next to the built-in Agents icon
+omarchy plugin disable omarchy.agents                  # optional: drop the built-in widget
+```
+
+Update it with `omarchy plugin update cad0p.pi-usage`: Omarchy shows the diff,
+asks before fast-forwarding, and rolls the update back if validation fails. The
+clone needs no npm install, but refreshes need `node` on `PATH` because the plugin
+runs the clone's `bin/piquota.js` when there is no `piquota-omarchy.service`.
+This path installs only the bar plugin. The Pi extension that publishes the
+`pi-*.json` records while you work is still installed separately:
+
+```bash
+pi install npm:@cad0p/pi-usage
+```
+
+Add `./install.sh --no-extension --omarchy-timer` too when the records should
+refresh while Pi is closed.
+
+The alternative is linking the plugin into Omarchy's plugin directory; the link
+points into the pi package when there is one, so `pi update` updates the plugin
+too:
 
 ```bash
 ./install.sh --omarchy-plugin                          # symlink ~/.config/omarchy/plugins/cad0p.pi-usage (idempotent)
@@ -668,14 +712,19 @@ omarchy bar put cad0p.pi-usage --after omarchy.agents  # or: right next to the b
 omarchy plugin disable omarchy.agents                  # optional: drop the built-in widget
 ```
 
+Do not install both: they use the same plugin id, so `omarchy plugin add` refuses
+while the symlink exists. To switch from the linked install to the git-managed
+one, first remove the link with `omarchy plugin remove cad0p.pi-usage`, then run
+the `omarchy plugin add` command above.
+
 Without the installer, the link is
 `ln -s ~/.pi/agent/npm/node_modules/@cad0p/pi-usage/omarchy/cad0p.pi-usage ~/.config/omarchy/plugins/cad0p.pi-usage`
 followed by `omarchy-shell shell rescanPlugins`. To hide providers, pass the whole
 object, as with the built-in:
 `omarchy bar set cad0p.pi-usage providers '{"fireworks":{"enabled":false}}' --json`.
-Remove it with `omarchy plugin disable cad0p.pi-usage` and
-`rm ~/.config/omarchy/plugins/cad0p.pi-usage` (`./install.sh --uninstall` removes
-the link too); `omarchy plugin enable omarchy.agents` brings the built-in back.
+Remove either install with `omarchy plugin remove cad0p.pi-usage`
+(`./install.sh --uninstall` removes the linked form too);
+`omarchy plugin enable omarchy.agents` brings the built-in back.
 
 IPC: `omarchy-shell cad0p.pi-usage <open|close|toggle|refresh>`, plus
 `expand <id>` / `collapse <id>` (e.g. `expand pi-opencode-go`).
@@ -706,7 +755,7 @@ What counts: one assistant message with a non-zero token count is one prompt,
 and its tokens are `input + output + cacheRead + cacheWrite` — the same sum the
 Omarchy panel renders. Messages are bucketed by **local** date (the panel calls
 the last row "Today"). Only providers piQuota can bill are counted:
-`anthropic`, `openai-codex`, `antigravity`, `opencode-go`, `mistral` and their numbered
+`anthropic`, `openai-codex`, `antigravity`, `opencode-go`, `mistral`, `devin` and their numbered
 siblings, so `opencode-go-7` is account `#7`. Providers it does not manage
 (`deepinfra`, `xai`, ...) are ignored, and so is the custom `claude-bridge`
 provider: its tokens are not a Pi subscription.
@@ -842,6 +891,7 @@ src/model.js                   window normalization, percent and reset parsing
 src/render/{theme,panel}.js    colors, thresholds, rings, bars, boxed panel
 src/cache.js                   report cache at ~/.cache/pi-quota/usage.json
 src/overlay-keys.js            raw key decoding for /usage: legacy and kitty keyboard encodings
+src/plain-usage.js             the accounts of this machine as rows for Pi Roam (roam/plain)
 src/omarchy/record.js          pure mapping from the report to Omarchy usage records
 src/omarchy/publish.js         atomic writer for pi-*.json, and stale-record cleanup
 src/refresh.js                 per-family refresh clocks, and the merge back into one report
@@ -850,6 +900,7 @@ src/cli/commands/stats.js      `piquota stats` and `--rebuild-totals`
 src/exec.js                    the one place that spawns gh CLI binary
 src/http.js                    fetch wrapper: timeouts, JSON, redaction
 contrib/systemd/               user service and timer behind `install.sh --omarchy-timer`
+manifest.json                  root Omarchy plugin manifest for the git-managed install
 omarchy/cad0p.pi-usage/        the AI Usage Omarchy bar plugin (QML; UsageLogic.js is its pure logic)
 tests/omarchy-harness/         offscreen renderer for the plugin, fixtures included
 bin/piquota.js                 the only CLI
@@ -875,13 +926,14 @@ extensions/quota-panel.ts      Pi TUI line and /usage
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # 476 tests, fake tokens only, no network
+node --test tests/*.test.mjs     # 546 tests, fake tokens only, no network
 ```
 
 Modules covered: `auth.json` parsing and de-duplication, the Claude Code store
 (including that the refresh token never leaves it and that reading leaves the file
-byte-identical), Claude source precedence, the six providers (including Mistral's two budgets,
-the missing usage permission and a rejected key, GitHub
+byte-identical), Claude source precedence, the seven providers (including Mistral's two budgets,
+the missing usage permission and a rejected key, Devin's snapshot: reset since the read,
+another sign-in's scope, a credit-billed account, and never a network call, GitHub
 Actions plan resolution, opt-in gating and degradation, the two Antigravity
 failures and the OpenCode degradation), the dashboard parser's three
 strategies, the Firefox cookie reader against a synthetic SQLite database, the

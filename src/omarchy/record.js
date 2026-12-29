@@ -39,6 +39,7 @@ const LOGIN_HINT = {
   antigravity: "Run `/login antigravity` in Pi to restore usage.",
   "opencode-go": "Run `piquota auth opencode` to restore usage.",
   mistral: "Run `/login mistral` in Pi to restore usage.",
+  devin: "Run `/login devin` in Pi, then send one Devin request.",
 };
 
 const HELP_MAX = 200;
@@ -183,24 +184,39 @@ function recordTierLabel(provider) {
     if (account && plan) return `${account} · ${plan}`;
     return account || plan || "";
   }
+  // Devin's numbers are pi-devin's last read, not this run's: the header says
+  // when, where other providers name their plan.
+  if (provider.family === "devin" && !provider.plan) {
+    const asOf = (provider.windows ?? []).map((window) => window?.note).find((note) => typeof note === "string" && /^as of /.test(note));
+    if (asOf) return redact(asOf).slice(0, 40);
+  }
+  // Keys merged into the family's only row (Mistral keys of one organisation)
+  // have no account column to name them, so the header does: "EDU · keys #1 · #1-api".
+  if (Array.isArray(provider.sharedSlots) && provider.sharedSlots.length > 1) {
+    const keys = `keys ${accountLabel(provider)}`;
+    return provider.plan ? `${redact(provider.plan)} · ${keys}` : keys;
+  }
   return provider.plan ? redact(provider.plan) : "";
 }
 
 /**
- * Slot label of one account: "" for the base entry (auth.json gives it no
- * number, so no surface may invent one), "#<slot>" for a real sibling, and a
- * named account as-is. A report cached before the fix still says "#1": that is
- * the same base entry and normalizes to "".
+ * Slot label of one account: "#1" for the base entry, "#<slot>" for a sibling
+ * ("#2", "#1-api"). Never the account's identity: a Claude or Codex identity
+ * ("id c64efc0f…") is not a slot and does not fit the label column. A report
+ * cached while the base was unlabelled says "" for it, which is "#1" again.
  *
  * @param {import("../model.js").QuotaResult} provider
  * @returns {string}
  */
 function accountLabel(provider) {
-  if (typeof provider.slot === "string") return provider.slot === "" ? "" : `#${provider.slot}`;
+  // Keys merged into one row (Mistral keys of one organisation) list every slot.
+  if (Array.isArray(provider.sharedSlots) && provider.sharedSlots.length > 1) {
+    return provider.sharedSlots.map((slot) => (typeof slot === "string" && slot !== "" ? `#${slot}` : "#1")).join(" · ");
+  }
+  if (typeof provider.slot === "string" && provider.slot !== "") return `#${provider.slot}`;
+  if (provider.slot === null || provider.slot === "") return "#1";
   const account = typeof provider.account === "string" ? provider.account : "";
-  if (account === "" || account === "#1") return "";
-  if (/^#\d+$/.test(account)) return account;
-  return account;
+  return /^#[0-9][\w-]*$/.test(account) ? account : "#1";
 }
 
 /**
@@ -339,11 +355,8 @@ function compactFailureList(failures) {
       labels.push(failures[index].label);
       index += 1;
     }
-    // The unnumbered base entry has no slot label: in prose it is "base", and
-    // when it is the only failure the reason alone says everything.
-    const named = labels.map((label) => (label === "" ? "base" : label));
-    const names = compactLabels(named);
-    groups.push(named.length === 1 && named[0] === "base" ? reason : `${names} ${reason}`);
+    const names = compactLabels(labels);
+    groups.push(`${names} ${reason}`);
   }
   const text = redact(groups.join(" · "));
   return text.length <= HELP_MAX ? text : `${text.slice(0, HELP_MAX - 1).trimEnd()}…`;
@@ -385,7 +398,7 @@ function buildFamilyRecord(family, providers, options = {}) {
     if (provider.ok) {
       okCount += 1;
       const window = bindingWindow(provider.windows);
-      const mapped = window ? mapLimits([window], provider, label === "" ? "" : `${label} · `)[0] : null;
+      const mapped = window ? mapLimits([window], provider, `${label} · `)[0] : null;
       if (mapped) limits.push(mapped);
       const accountLimits = mapLimits(provider.windows, provider);
       // An account that answered without windows (Mistral without the usage

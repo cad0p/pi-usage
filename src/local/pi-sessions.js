@@ -75,8 +75,13 @@ import {
   resolveHistoryDir,
 } from "./history.js";
 
-/** Version of the disposable per-file cache; a foreign version is a cache miss. */
-export const LOCAL_STATS_SCHEMA_VERSION = 2;
+/**
+ * Version of the disposable per-file cache; a foreign version is a cache miss.
+ * A cached file keeps only the rows of the families known when it was read, so
+ * adding a family (3: Devin) bumps it: the miss recounts the open days with
+ * the new family included, and frozen days are never counted twice.
+ */
+export const LOCAL_STATS_SCHEMA_VERSION = 3;
 
 /**
  * How long a scan may run before it returns what it has. The /usage extension
@@ -925,8 +930,8 @@ function tokensByModel(models) {
  * @returns {number}
  */
 function labelOrder(label) {
-  // "" is the base entry; "#1" is the old invented label for it, kept so a
-  // totals.json written before the fix still sorts first.
+  // "#1" is the base entry; "" is the label it had for a while, kept so a
+  // totals.json written then still sorts first.
   if (label === "" || label === "#1") return -1;
   const numeric = Number.parseInt(String(label).replace(/^#/, ""), 10);
   return Number.isFinite(numeric) ? numeric : Number.MAX_SAFE_INTEGER;

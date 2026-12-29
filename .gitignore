@@ -10,6 +10,9 @@ node_modules/
 *.log
 coverage/
 
+# Made by scripts/pack-roam.sh
+dist/
+
 # Environment & local credentials
 .env
 .env.*

@@ -33,3 +33,39 @@ jobs:
       - uses: cad0p/semver-calver-release/npm-publish@v1
         with:
           tag: v${{ needs.release.outputs.version }}
+
+  # The piercloud slice archive (durable/ + bb/ + pc.json, see
+  # docs/PC.md): attached to the same tag, so a slice pins the archive
+  # of exactly the version npm carries.
+  pc:
+    needs: [release, publish]
+    if: github.ref == 'refs/heads/main' && needs.release.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and release the archive
+        # Releases here are immutable once published, so the archive goes on its
+        # own release, pc-v<version> at the same commit, created WITH its two
+        # assets: the archive and its sha256. No signature and no secret (Pier,
+        # 2026-12-15: "A GitHub secret should not be required for any of this"):
+        # the archive is reproducible, and pc-tenant pins its exact sha256.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          out="$RUNNER_TEMP/pc/pi-usage-$VERSION-pc.tar.gz"
+          roam="$RUNNER_TEMP/pc/pi-usage-$VERSION-roam.tar.gz"
+          bash scripts/pack-pc.sh "$RUNNER_TEMP/pc" "$VERSION"
+          bash scripts/pack-roam.sh "$RUNNER_TEMP/pc" "$VERSION"
+          gh release create "pc-$TAG" "$out" "$out.sha256" "$roam" "$roam.sha256" \
+            --target "$(git rev-parse HEAD)" --prerelease --latest=false --title "pc halves of $TAG" \
+            --notes "pc.json, durable/ and bb/ of pi-usage $TAG, packed by scripts/pack-pc.sh, and roam/, packed by scripts/pack-roam.sh (both reproducible). Pin the .sha256."

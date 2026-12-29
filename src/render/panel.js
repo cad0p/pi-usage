@@ -16,6 +16,7 @@ const FAMILY_SHORT = {
   antigravity: "A",
   "opencode-go": "G",
   mistral: "M",
+  devin: "D",
   "github-actions": "GH",
 };
 
@@ -25,6 +26,7 @@ const FAMILY_TITLE = {
   antigravity: "Antigravity (Pi)",
   "opencode-go": "OpenCode Go (Pi)",
   mistral: "Mistral (Pi)",
+  devin: "Devin (Pi)",
   "github-actions": "GitHub Actions",
 };
 
@@ -126,16 +128,44 @@ export function renderStatusLine(providers, paint) {
   return parts.join(paint("dim", "  ·  "));
 }
 
+const SGR = /\u001b\[[0-9;]*m/y;
+const SGR_RESET = "\u001b[0m";
+
 /**
- * Truncate plain text to a visible width, appending an ellipsis when cut.
+ * Truncate text to a visible width, appending an ellipsis when cut.
+ *
+ * Painted rows carry ANSI colour sequences, which take no columns: they are
+ * copied whole and never counted, so a coloured row is cut at the same column
+ * as a plain one and never inside a sequence. A cut that leaves a colour open
+ * closes it after the ellipsis.
  *
  * @param {string} text
  * @param {number} width
  * @returns {string}
  */
-function clip(text, width) {
-  if (text.length <= width) return text;
-  return text.slice(0, Math.max(0, width - 1)).trimEnd() + "…";
+export function clip(text, width) {
+  if (visibleLength(text) <= width) return text;
+  const limit = Math.max(0, width - 1);
+  let out = "";
+  let seen = 0;
+  let open = false;
+  let index = 0;
+  while (index < text.length && seen < limit) {
+    SGR.lastIndex = index;
+    const sequence = SGR.exec(text);
+    if (sequence) {
+      out += sequence[0];
+      open = sequence[0] !== SGR_RESET;
+      index += sequence[0].length;
+      continue;
+    }
+    out += text[index];
+    index += 1;
+    seen += 1;
+  }
+  // Trailing spaces before the ellipsis read as a gap, as the plain cut trimmed them.
+  out = out.replace(/ +((?:\u001b\[[0-9;]*m)*)$/, "$1");
+  return `${out}…${open ? SGR_RESET : ""}`;
 }
 
 /**
@@ -164,17 +194,23 @@ function wrapPlain(text, width) {
 }
 
 /**
- * The slot label of an account: "" for the base auth.json entry (it has no
- * number, so no surface may invent one), "#<slot>" for a real sibling. A report
- * cached before the fix still says "#1" for the base entry.
+ * The slot label of an account: "#1" for the base auth.json entry, "#<slot>"
+ * for a sibling ("#2", "#1-api"). The engine sets `slot`; a report cached
+ * without it falls back to an account that already is a slot label, and a
+ * report cached while the base was unlabelled says "" for it.
  *
- * @param {string | null | undefined} account
+ * @param {import("../model.js").QuotaResult} provider
  * @returns {string}
  */
-function slotLabel(account) {
-  if (typeof account !== "string") return "";
-  if (account === "#1") return "";
-  return /^#\d+$/.test(account) ? account : "";
+function slotLabel(provider) {
+  // Keys merged into one row (Mistral keys of one organisation) list every slot.
+  if (Array.isArray(provider.sharedSlots) && provider.sharedSlots.length > 1) {
+    return provider.sharedSlots.map((slot) => (typeof slot === "string" && slot !== "" ? `#${slot}` : "#1")).join(" · ");
+  }
+  if (typeof provider.slot === "string" && provider.slot !== "") return `#${provider.slot}`;
+  if (provider.slot === null || provider.slot === "") return "#1";
+  const account = typeof provider.account === "string" ? provider.account : "";
+  return /^#[0-9][\w-]*$/.test(account) ? account : "#1";
 }
 
 /**
@@ -192,9 +228,9 @@ export function renderProviderLines(provider, paint, contentWidth = MAX_WIDTH, o
   const lines = [];
 
   // A multi-account family puts "#<slot>" in the title, so repeating it in the
-  // meta line would print the same label twice on one row. The unnumbered base
-  // entry contributes nothing, so the meta line does not start with a separator.
-  const accountText = provider.account === "#1" ? "" : slotLabel(provider.account) || provider.account || "";
+  // meta line would print the same label twice on one row.
+  // A lone account is the family: its "#1" would say nothing.
+  const accountText = provider.account === "#1" ? "" : provider.account || "";
   const meta = options.accountInTitle || accountText === "" ? [] : [accountText];
   if (provider.plan) meta.push(`plan ${provider.plan}`);
   // Claude has two stores, and a broken one is the first thing to rule out when
@@ -294,6 +330,9 @@ export function renderBoxWidget(providers, paint, totalWidth = typeof process?.s
   if (providerFor("mistral") && providerFor("mistral").notConfigured !== true) {
     rows.push({ label: "Mistral:", ...windowFor("mistral", (window) => window.id === "vibe") });
   }
+  if (providerFor("devin") && providerFor("devin").notConfigured !== true) {
+    rows.push({ label: "Devin:  ", ...windowFor("devin", (window) => window.id === "daily") });
+  }
   if (providerFor("github-actions")) {
     rows.push({ label: "GH Actions:", ...windowFor("github-actions", (window) => window.id === "monthly") });
   }
@@ -348,9 +387,12 @@ export function renderPanel(providers, paint, meta = {}) {
   }
   /** @param {import("../model.js").QuotaResult} provider */
   const accountTitle = (provider) => {
-    if ((familyCounts.get(provider.family) ?? 0) <= 1) return null;
-    const slot = slotLabel(provider.account);
-    return slot === "" ? null : `${FAMILY_TITLE[provider.family] ?? provider.label} ${slot}`;
+    // A row that merged several keys (Mistral keys of one organisation) names
+    // them even when it is the family's only row: the title is the one place
+    // that says two keys are behind one budget.
+    const merged = Array.isArray(provider.sharedSlots) && provider.sharedSlots.length > 1;
+    if (!merged && (familyCounts.get(provider.family) ?? 0) <= 1) return null;
+    return `${FAMILY_TITLE[provider.family] ?? provider.label} ${slotLabel(provider)}`;
   };
 
   // Render once at the hard maximum, then settle on the natural width of the
