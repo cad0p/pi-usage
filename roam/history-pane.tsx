@@ -1,6 +1,6 @@
 // The History, under Usage: the days (7, 30, 90) or the months, what each model spent, from the chats this person may
 // read on this piercloud and from nothing else. The rows come from the plugin's own table, so the sheet opens at once
-// however many chats there are; the counting goes on behind it, a few chats at a time, and says how far it got.
+// however many chats there are; the counting goes on behind it, a moment at a time, and says while it isn't done.
 //
 // No price is made up: a chat whose ledger carries no cost (a free model, or one no price is known for) counts its
 // tokens and draws no money. A month's rows are its days summed, so the month still running shows what it has.
@@ -87,7 +87,7 @@ export function HistoryPane() {
 	if (refused) return <p className={styles.quiet}>{refusalOf(hold)}</p>;
 
 	const totals = found?.totals;
-	const left = count === undefined ? 0 : count.chats - count.counted;
+	const counting = count !== undefined && !count.done;
 	return (
 		<div className={styles.history} data-pc-usage-history={refused ? "refused" : found === undefined ? "reading" : "ready"}>
 			<div aria-label="The window" className={styles.choices} role="group">
@@ -112,7 +112,7 @@ export function HistoryPane() {
 			{found === undefined ? (
 				<p className={styles.quiet}>{error === undefined ? "Reading your history…" : ""}</p>
 			) : found.rows.length === 0 ? (
-				<p className={styles.quiet}>{left > 0 ? "Counting your chats…" : "No spend in this window yet."}</p>
+				<p className={styles.quiet}>{counting ? "Counting your chats…" : "No spend in this window yet."}</p>
 			) : (
 				<>
 					<p className={styles.line} data-pc-usage-history-totals="">
@@ -143,12 +143,9 @@ export function HistoryPane() {
 					))}
 				</>
 			)}
-			{left > 0 && found !== undefined && found.rows.length > 0 ? (
-				<p className={styles.quiet}>
-					{"Still counting: " + (count?.counted ?? 0) + " of " + (count?.chats ?? 0) + " chats."}
-				</p>
+			{counting && found !== undefined && found.rows.length > 0 ? (
+				<p className={styles.quiet}>Still counting your chats: these sums can grow.</p>
 			) : null}
-			{count !== undefined && count.problem !== "" && left > 0 ? <p className={styles.quiet}>{count.problem}</p> : null}
 			{found !== undefined && found.rows.length > 0 && (totals?.cost ?? 0) > 0 ? (
 				<p className={styles.quiet}>{ESTIMATE}</p>
 			) : null}

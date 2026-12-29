@@ -96,8 +96,8 @@ export const HistoryRows = obj({
 
 export type HistoryRows = Static<typeof HistoryRows>;
 
-/** What one pass of counting came to: the chats counted now, how many there are, whether it is finished, and why it may be short. */
-export const HistoryCount = obj({ counted: int({ min: 0 }), chats: int({ min: 0 }), done: bool(), problem: str() });
+/** What one pass of counting came to: whether it is finished. Never how many chats there are: they aren't all this person's. */
+export const HistoryCount = obj({ done: bool() });
 
 export type HistoryCount = Static<typeof HistoryCount>;
 
@@ -119,8 +119,8 @@ export const History = usagePlugin.remote("history", {
 	methods: {
 		/** The rows of the last `days` days (or the months they reach into), the newest bucket first in `rows`. */
 		read: method(obj({ days: int({ min: 1, max: 366 }), grain: oneOf("day", "month") }), HistoryRows),
-		/** Counts the chats not counted yet, at most `limit` (8 when left out); answers how far it got. */
-		catchUp: method(obj({ limit: opt(int({ min: 1, max: 50 })) }), HistoryCount),
+		/** Counts for a moment what the chats answered since they were last read; answers whether anything is left. */
+		catchUp: method(obj({}), HistoryCount),
 	},
 });
 

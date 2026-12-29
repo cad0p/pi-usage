@@ -11,7 +11,7 @@
 // Nothing here asks the access decider, and nothing here asks a chat anything: the page opens at once however many chats a
 // Pi has, and the counting behind it costs file reads.
 import { allow, constant, type FacetHost, type PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { History } from "./contract.ts";
@@ -20,8 +20,20 @@ import { readStore } from "./history-pass.ts";
 import { type WalkedRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
 import { bucketAfter, bucketOf, windowStart } from "./lib/src/pc/history-rows.js";
 
-/** How many session stores one pass reads: a few at a time, so a page opened on a Pi with hundreds of chats answers at once. */
-const STORES_PER_PASS = 4;
+/** How long one pass goes on reading stores, in milliseconds (the reads are synchronous): one store at least, then until this is up. */
+const PASS_MS = 100;
+
+/** How long a store that was just read is left alone, so a chat that never stops writing can't keep a page counting. */
+const REST_MS = 10_000;
+
+/** How long a store that couldn't be read is left alone: it's tried again later and never holds up the others. */
+const FAILED_MS = 60_000;
+
+/** When a store was last tried, what its files looked like just before, and whether there's something left to read in it. */
+type Tried = { readonly at: number; readonly stamp: string; readonly state: "read" | "more" | "failed" };
+
+/** What this server tried, by the store's file: after a restart every store is looked at once more, from its mark on. */
+const tried = new Map<string, Tried>();
 
 /** The most rows a window reads out of one table (a bucket's chats are counted from them, so a huge one is short). */
 const ROWS_MAX = 20_000;
@@ -48,6 +60,26 @@ async function storesOf(dataDir: string): Promise<string[]> {
 	}
 }
 
+/** What a store's files look like now (SQLite writes to the -wal file first): the same words mean nothing was written since. */
+async function stampOf(file: string): Promise<string> {
+	const parts = await Promise.all(
+		[file, `${file}-wal`].map((one) =>
+			stat(one).then(
+				(found) => `${found.mtimeMs}:${found.size}`,
+				() => "none",
+			),
+		),
+	);
+	return parts.join("|");
+}
+
+/** Whether a store has to be read now: never tried, not read to its end, or written since and left alone long enough. */
+function isDue(last: Tried | undefined, stamp: string, now: number): boolean {
+	if (last === undefined || last.state === "more") return true;
+	if (last.state === "failed") return now - last.at >= FAILED_MS;
+	return stamp !== last.stamp && now - last.at >= REST_MS;
+}
+
 /** Serves the history's store and the `History` remote: no selection, because no chat is ever opened here. */
 export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 	serveHistoryStore(host);
@@ -62,42 +94,47 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 			const person = principal.kind === "person" ? String(principal.person) : undefined;
 
 			/**
-			 * Reads what is new in every session store, a few per call: the past once, and after that every answer made since
-			 * the last call — through the FILES and never through a conversation, so no chat is ever woken by counting
-			 * (history-pass.ts says why that matters: one wake is ~127 MB and a chat a person is not in must stay asleep).
+			 * Reads what is new in the session stores, for PASS_MS per call, and answers whether nothing is left to read: the past
+			 * once, and after that every answer made since — through the FILES and never through a conversation, so no chat is ever
+			 * woken by counting (history-pass.ts says why that matters: one wake is ~127 MB).
 			 *
-			 * A store whose file is locked or unreadable now is left unmarked and tried again next call; one already marked is
-			 * read from its mark on, so a chat with a thousand answers is paid for once and every later answer is one row more.
+			 * Every store gets its turn: the one tried longest ago comes first, a store that can't be read waits FAILED_MS, and one
+			 * without a word in it is done once it was looked at.
 			 */
-			const walk = async (ctx): Promise<{ stores: number; open: readonly string[]; nameless: number }> => {
-				const stores = await storesOf(dataDir);
+			const walk = async (ctx): Promise<boolean> => {
 				const marks = new Map(
 					((await store.walked.all.page({}, ROWS_MAX, ctx)).items as readonly WalkedRow[]).map((row) => [row.store, row]),
 				);
-				// The stores that are new come first (the past), then the ones that may have answered since: a page opened on a
-				// Pi with years of chats shows something at once and fills the rest in behind it.
-				const order = stores
-					.filter((one) => !marks.has(one))
-					.concat(stores.filter((one) => marks.has(one)));
-				let read = 0;
-				let nameless = 0;
-				for (const session of order.slice(0, STORES_PER_PASS)) {
+				const now = Date.now();
+				const all = await Promise.all(
+					(await storesOf(dataDir)).map(async (session) => {
+						const file = join(dataDir, "workers", session, "store.sqlite");
+						// Taken BEFORE the read: what a chat writes meanwhile changes it, and the store is read again.
+						return { session, file, stamp: await stampOf(file) };
+					}),
+				);
+				const due = all
+					.filter((one) => isDue(tried.get(one.file), one.stamp, now))
+					.sort((one, other) => (tried.get(one.file)?.at ?? 0) - (tried.get(other.file)?.at ?? 0));
+				let more = false;
+				let at = 0;
+				for (; at < due.length && (at === 0 || Date.now() - now < PASS_MS); at += 1) {
+					const { session, file, stamp } = due[at] as (typeof due)[number];
 					const mark = marks.get(session);
-					const gone = readStore(join(dataDir, "workers", session, "store.sqlite"), { after: mark?.upTo ?? 0, who: mark?.who ?? "" });
-					// A store a chat is writing now, or one that has answered nothing since its mark: nothing to book, nothing marked.
-					if (gone === undefined || (gone.answers.length === 0 && gone.upTo === (mark?.upTo ?? 0) && gone.who === (mark?.who ?? ""))) continue;
-					try {
-						await store.add({ session: session as SessionId, rows: gone.answers }, ctx);
-						await store.walkedTo({ store: session, upTo: gone.upTo, who: gone.who }, ctx);
-					} catch {
-						continue;
+					const gone = readStore(file, { after: mark?.upTo ?? 0, who: mark?.who ?? "" });
+					let state: Tried["state"] = gone === undefined ? "failed" : gone.more ? "more" : "read";
+					if (gone !== undefined && gone.upTo > (mark?.upTo ?? 0)) {
+						try {
+							await store.add({ session: session as SessionId, rows: gone.answers }, ctx);
+							await store.walkedTo({ store: session, upTo: gone.upTo, who: gone.who }, ctx);
+						} catch {
+							state = "failed";
+						}
 					}
-					read += 1;
-					if (gone.answers.some((one) => one.person === "")) nameless += 1;
+					tried.set(file, { at: Date.now(), stamp, state });
+					if (state === "more") more = true;
 				}
-				// `open`: the stores NOT read once yet, by their own names: a caller counts a set, never a difference of two
-				// numbers (a mark left behind by a session that is gone would cancel an unread one).
-				return { stores: stores.length, open: stores.filter((one) => !marks.has(one)), nameless };
+				return !more && at >= due.length;
 			};
 
 			return {
@@ -110,23 +147,8 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const rows = (await store.answers.between.page({ person, from, to }, ROWS_MAX, ctx)).items as readonly AnswerSeenRow[];
 					return { grain, from, to, ...rowsOf(rows, { from, to, grain }), problem: LIMITS };
 				},
-				catchUp: async (_none: Record<string, never>, ctx) => {
-					const walked = await walk(ctx);
-					const marks = (await store.walked.all.page({}, ROWS_MAX, ctx)).items as readonly WalkedRow[];
-					// A SET, not a count: a mark left behind by a session that is gone must not cancel an unread store.
-					const read = new Set(marks.map((row) => row.store));
-					const left = walked.open.filter((one) => !read.has(one)).length;
-					const lines = [left === 0 ? "" : `Reading the chats' own stores: ${walked.stores - left} of ${walked.stores}.`];
-					if (walked.nameless > 0) {
-						lines.push(`${walked.nameless} of these chats were written in by nobody a page can name: their answers are in no one's rows.`);
-					}
-					return {
-						counted: walked.stores - left,
-						chats: walked.stores,
-						done: left === 0,
-						problem: lines.filter((line) => line !== "").join(" "),
-					};
-				},
+				// Only whether it's finished: how many chats this Pi has, and whose, is not for everyone who may open the page.
+				catchUp: async (_none: Record<string, never>, ctx) => ({ done: await walk(ctx) }),
 			};
 		},
 		{ admit: () => constant(ANY) },
