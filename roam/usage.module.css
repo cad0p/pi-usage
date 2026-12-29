@@ -378,7 +378,11 @@ section:has(> .section) {
 
 @media (width < 48rem) {
 	.history {
-		padding: var(--semantic-dimension-space-padding-medium);
+		/* ONE LEFT EDGE at every width: the Now/History row above keeps its large inline padding, so this box must keep the
+		   same one or the window's buttons stand 4 px left of it (measured at 390: 24 against 28). Only the block padding
+		   is smaller on a phone. */
+		padding-block: var(--semantic-dimension-space-padding-medium);
+		padding-inline: var(--semantic-dimension-space-padding-large);
 	}
 
 	.historyCost {

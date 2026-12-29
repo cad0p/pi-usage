@@ -30,7 +30,7 @@ const ROWS_MAX = 20_000;
 const ANY = allow({});
 
 /** What this page says of itself under the rows: always, in plain words, so a short sum never looks like a whole one. */
-const LIMITS = "Every answer counts on its own day, sub-agents included. A chat that answered before this page arrived is counted once, by the pass over its own store.";
+const LIMITS = "Every answer counts on its own day, sub-agents included.";
 
 /**
  * The session stores of this Pi, by the session each folder is named after (Pi Roam's own layout,
