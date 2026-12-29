@@ -30,6 +30,9 @@ const ROWS_MAX = 20_000;
 const ANY = allow({});
 
 /** What this page says of itself under the rows: always, in plain words, so a short sum never looks like a whole one. */
+const NOBODY = "This page shows a person their own chats: sign in as yourself to see them.";
+
+/** What this page says of itself under the rows: always, in plain words, so a short sum never looks like a whole one. */
 const LIMITS = "Every answer counts on its own day, sub-agents included.";
 
 /**
@@ -54,8 +57,9 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 			const store = self.get(HistoryStore, {});
 			// Where this Pi keeps its chats' own stores: Pi Roam's data directory, the one its server was started with.
 			const dataDir = self.registry(ServerRuntime).value.dataDir;
-			// Whose rows these are: the person signed in (a page of their own), never a row of someone else's.
-			const person = principal.kind === "person" ? String(principal.person) : "";
+			// Whose rows these are: the person signed in (a page of their own), never a row of someone else's. A caller that is no
+			// person (a worker, the server) is nobody: "" is the bucket of chats no person has written in, which shows to nobody.
+			const person = principal.kind === "person" ? String(principal.person) : undefined;
 
 			/**
 			 * Reads what is new in every session store, a few per call: the past once, and after that every answer made since
@@ -65,7 +69,7 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 			 * A store whose file is locked or unreadable now is left unmarked and tried again next call; one already marked is
 			 * read from its mark on, so a chat with a thousand answers is paid for once and every later answer is one row more.
 			 */
-			const walk = async (ctx): Promise<{ stores: number; read: number; nameless: number }> => {
+			const walk = async (ctx): Promise<{ stores: number; open: readonly string[]; nameless: number }> => {
 				const stores = await storesOf(dataDir);
 				const marks = new Map(
 					((await store.walked.all.page({}, ROWS_MAX, ctx)).items as readonly WalkedRow[]).map((row) => [row.store, row]),
@@ -91,7 +95,9 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					read += 1;
 					if (gone.answers.some((one) => one.person === "")) nameless += 1;
 				}
-				return { stores: stores.length, read, nameless };
+				// `open`: the stores NOT read once yet, by their own names: a caller counts a set, never a difference of two
+				// numbers (a mark left behind by a session that is gone would cancel an unread one).
+				return { stores: stores.length, open: stores.filter((one) => !marks.has(one)), nameless };
 			};
 
 			return {
@@ -100,19 +106,22 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const from = windowStart(grain, days, now);
 					const to = bucketAfter(grain, bucketOf(grain, now));
 					// A named query read at call time: `page` (a `self.list` is the factory's own, declared while it builds).
+					if (person === undefined) return { grain, from, to, buckets: [], rows: [], totals: { tokens: 0, cost: 0, chats: 0 }, problem: NOBODY };
 					const rows = (await store.answers.between.page({ person, from, to }, ROWS_MAX, ctx)).items as readonly AnswerSeenRow[];
 					return { grain, from, to, ...rowsOf(rows, { from, to, grain }), problem: LIMITS };
 				},
 				catchUp: async (_none: Record<string, never>, ctx) => {
 					const walked = await walk(ctx);
 					const marks = (await store.walked.all.page({}, ROWS_MAX, ctx)).items as readonly WalkedRow[];
-					const left = Math.max(0, walked.stores - marks.length);
-					const lines = [left === 0 ? "" : `Reading the chats' own stores: ${marks.length} of ${walked.stores}.`];
+					// A SET, not a count: a mark left behind by a session that is gone must not cancel an unread store.
+					const read = new Set(marks.map((row) => row.store));
+					const left = walked.open.filter((one) => !read.has(one)).length;
+					const lines = [left === 0 ? "" : `Reading the chats' own stores: ${walked.stores - left} of ${walked.stores}.`];
 					if (walked.nameless > 0) {
 						lines.push(`${walked.nameless} of these chats were written in by nobody a page can name: their answers are in no one's rows.`);
 					}
 					return {
-						counted: marks.length,
+						counted: walked.stores - left,
 						chats: walked.stores,
 						done: left === 0,
 						problem: lines.filter((line) => line !== "").join(" "),

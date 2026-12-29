@@ -48,6 +48,7 @@ export function HistoryPane() {
 		void run(async (ctx) => {
 			const rows = await plain.read({ days: choice.days, grain: choice.grain }, ctx);
 			if (live) setFound(rows);
+			return rows;
 		});
 		return () => {
 			live = false;
@@ -60,12 +61,18 @@ export function HistoryPane() {
 		let stopped = false;
 		const tick = async () => {
 			while (!stopped) {
-				const one = await run(async (ctx) => await plain.catchUp({}, ctx));
-				if (stopped || one === undefined) return;
-				setCount(one);
-				if (one.done) {
-					setRound((was) => was + 1);
-					return;
+				// `run` answers a Result, never the call's own value (pi-roam's useAction): read `value` or the loop never
+				// ends, and `count` holds an object with no fields, so "Still counting" could never say a number.
+				const answer = await run(async (ctx) => await plain.catchUp({}, ctx));
+				if (stopped) return;
+				if (answer.kind === "failed") return;
+				if (answer.kind === "done") {
+					setCount(answer.value);
+					if (answer.value.done) {
+						// One more read of the window, now that every store has been read once: the days must add up to it.
+						setRound((was) => was + 1);
+						return;
+					}
 				}
 				await new Promise((wake) => setTimeout(wake, AGAIN_MS));
 			}
