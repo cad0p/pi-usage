@@ -1,95 +1,157 @@
-// How an account is drawn, the same in the sheet and in the side panel, and the ring. Numbers and colours are the pi
-// CLI's: percent left, bars that empty, green, yellow and red (answer.ts).
+// How the accounts are drawn, the same in the sheet and in the side panel, and the ring. Every window of an account is a
+// row that says its name, what is left and when it renews. The layout is T3 Code's Usage limits (pingdotgg/t3code, MIT;
+// the idea, none of its code). Numbers and colours are the pi CLI's: percent left, bars that empty, green, yellow and red.
 import { Meter } from "@earendil-works/elanor-react";
-import type { AccountUsage } from "./contract.ts";
-import { type Latest, shownOf } from "./latest.ts";
+import type { AccountUsage, UsageWindow } from "./contract.ts";
+import { firstOf, type Latest, shownOf } from "./latest.ts";
 import styles from "./usage.module.css";
+import type { Words } from "./words.ts";
 
-type AccountProps = {
-	readonly account: AccountUsage;
-	/** The side panel's: smaller, and "Weekly window" is "Weekly" so a window keeps to one line. */
-	readonly narrow?: boolean;
-	/** The open chat uses this one. */
-	readonly here?: boolean;
+type Marks = { readonly here: AccountUsage | undefined; readonly first: AccountUsage | undefined; readonly words: Words };
+
+type AccountsProps = {
+	readonly latest: Latest;
+	readonly words: Words;
+	/** The sheet's: with each account's plan and its provider's own remarks. */
+	readonly full?: boolean;
 };
 
-export function Account({ account, narrow = false, here = false }: AccountProps) {
+export function Accounts({ latest, words, full = false }: AccountsProps) {
+	const { found, chat } = latest;
+	const { t } = words;
+	const mine = shownOf(latest).account;
+	const here = chat === undefined ? undefined : mine;
+	const accounts = found?.accounts ?? [];
+	// The open chat's provider first, and its account first there: that is the one asked about, and the list may scroll.
+	const groups = new Map<string, AccountUsage[]>(here === undefined ? [] : [[here.provider, [here]]]);
+	const silent = new Map<string, number>();
+	for (const account of accounts) {
+		if (account === here) continue;
+		if (account.silent) silent.set(account.provider, (silent.get(account.provider) ?? 0) + 1);
+		else groups.set(account.provider, [...(groups.get(account.provider) ?? []), account]);
+	}
+	const first = firstOf(latest);
+	const plans = accounts.some(({ windows }) => windows.some(({ name }) => name === "week" || name === "month"));
+	const advice = [words.firstLine() || (plans ? t("nothingLost") : ""), words.goneLine()].filter((line) => line !== "");
+	const measured = accounts.some(({ windows }) => windows.some(({ left }) => left !== undefined));
 	return (
-		<section aria-label={account.title} className={narrow ? `${styles.account} ${styles.narrow}` : styles.account} data-pc-usage-account={account.id}>
-			<h3 className={styles.title}>
-				{account.plan === "" ? account.title : `${account.title} · ${account.plan}`}
-				{here ? <span className={styles.here}>this chat</span> : null}
-			</h3>
-			{account.windows.map(({ id, label, left, text }) => (
-				<div className={styles.window} key={id}>
-					<div className={styles.line}>
-						<span>{narrow ? shortLabel(label) : label}</span>
-						<span>{text}</span>
-					</div>
-					{left === undefined ? null : (
-						<Meter.Root aria-label={label} value={left.percent}>
-							<Meter.Track>
-								<Meter.Indicator className={styles.bar} data-tone={left.tone} />
-							</Meter.Track>
-						</Meter.Root>
-					)}
-				</div>
+		<>
+			{words.missingLine() === "" ? null : <p className={styles.quiet}>{words.missingLine()}</p>}
+			{advice.map((line, at) => (
+				<p className={at === 0 && first !== undefined ? styles.advice : styles.quiet} data-pc-usage-advice="" key={line}>
+					{line}
+				</p>
 			))}
-			{account.note === "" ? null : <p className={account.bad ? styles.bad : styles.quiet}>{account.note}</p>}
+			{[...groups].map(([provider, members]) => (
+				<Provider accounts={members} first={first?.account} full={full} here={here} key={provider} provider={provider} words={words} />
+			))}
+			{silent.size === 0 ? null : <p className={styles.quiet}>{t("silent", [...silent].map(named).join(", "))}</p>}
+			{measured ? <Colours words={words} /> : null}
+		</>
+	);
+}
+
+/** "DeepSeek", "OpenCode Go (14)"; a label's own remark in brackets is left out. */
+function named([provider, count]: readonly [string, number]): string {
+	const name = provider.replace(/ \(.*\)$/, "");
+	return count === 1 ? name : `${name} (${count})`;
+}
+
+type ProviderProps = Marks & { readonly provider: string; readonly accounts: readonly AccountUsage[]; readonly full: boolean };
+
+/** One provider's accounts, the keys without windows last. A provider with one account is that account. */
+function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
+	const { t } = marks.words;
+	const several = accounts.length > 1;
+	const ordered = [...accounts.filter(({ windows }) => windows.length > 0), ...accounts.filter(({ windows }) => windows.length === 0)];
+	return (
+		<section aria-label={provider} className={styles.provider} data-pc-usage-provider={provider}>
+			{several ? (
+				<h3 className={styles.title}>
+					<span className={styles.name}>{t("accounts", provider, accounts.length)}</span>
+				</h3>
+			) : null}
+			{ordered.map((account) => (
+				<Account account={account} full={full} key={account.id} name={several ? account.name : account.title} {...marks} />
+			))}
 		</section>
 	);
 }
 
-/** One line of a provider with many accounts: its window closest to the limit. The sheet has every window. */
-export function AccountLine({ account }: { readonly account: AccountUsage }) {
-	const { id, name, top, note, stale, bad } = account;
+type AccountProps = Marks & { readonly account: AccountUsage; readonly name: string; readonly full: boolean };
+
+function Account({ account, name, full, here, first, words }: AccountProps) {
+	const { t, windowOf, renewsOf } = words;
+	const { windows, note, stale, bad, key } = account;
+	const none = windows.length === 0;
+	// With its week used up, what is left of its 5 hours can't be used: that bar is grey.
+	const off = (window: UsageWindow) => window.name !== "" && windows.some((other) => other !== window && other.name !== "" && other.left?.percent === 0);
+	const said = key || (note === "" && !none) ? "" : stale !== "" || none || full ? note : "";
 	return (
-		<div className={styles.one} data-pc-usage-account={id}>
-			<Gauge percent={top?.percent} tone={top?.tone ?? "none"} />
-			<span className={styles.foldName}>{name}</span>
-			<span className={styles.foldEnd}>
-				{top === undefined ? "no numbers" : [`${top.percent}% left`, top.reset].filter((part) => part !== "").join(" · ")}
-			</span>
-			{(top !== undefined && stale === "") || note === "" ? null : <p className={`${bad ? styles.bad : styles.quiet} ${styles.oneNote}`}>{note}</p>}
+		<section aria-label={account.title} className={styles.account} data-pc-usage-account={account.id}>
+			<h4 className={styles.head}>
+				<span className={styles.name}>{full && account.plan !== "" ? `${name} · ${account.plan}` : name}</span>
+				{account === here ? <span className={styles.tag}>{t("thisChat")}</span> : null}
+				{account === first ? <span className={`${styles.tag} ${styles.first}`}>{t("useFirst")}</span> : null}
+				<span className={styles.end}>{key ? t("apiKey") : none ? t("noNumbers") : windows.some(({ renewsIn }) => renewsIn !== undefined) ? t("renews") : ""}</span>
+			</h4>
+			{windows.map((window) => (
+				<WindowRow full={full} off={off(window)} key={window.id} name={windowOf(window)} renews={renewsOf(window)} window={window} words={words} />
+			))}
+			{said === "" ? null : <p className={bad ? styles.bad : styles.quiet}>{said}</p>}
+		</section>
+	);
+}
+
+type WindowRowProps = { readonly window: UsageWindow; readonly name: string; readonly renews: string; readonly full: boolean; readonly off: boolean; readonly words: Words };
+
+function WindowRow({ window: { left, note }, name, renews, full, off, words }: WindowRowProps) {
+	return (
+		<div className={styles.window}>
+			<span className={styles.windowName}>{name}</span>
+			{left === undefined ? (
+				<span className={styles.instead}>{note}</span>
+			) : (
+				<>
+					<Meter.Root aria-label={name} className={styles.meter} value={left.percent}>
+						<Meter.Track>
+							<Meter.Indicator className={styles.bar} data-tone={off ? "off" : left.tone} />
+						</Meter.Track>
+					</Meter.Root>
+					<span className={styles.left} data-tone={left.tone}>
+						{words.t("left", left.percent)}
+					</span>
+				</>
+			)}
+			<span className={styles.renews}>{renews}</span>
+			{full && left !== undefined && note !== "" ? <span className={styles.note}>{note}</span> : null}
 		</div>
 	);
 }
 
-export function shortLabel(label: string): string {
-	return label.replace(/ window$/, "");
-}
-
-export function othersText(others: number): string {
-	return others === 0 ? "" : others === 1 ? "1 other account has room." : `${others} other accounts have room.`;
-}
-
-/** The open chat's account in words: its window closest to its limit, or why there is none. */
-export function sentenceOf(latest: Latest): string {
-	const { found } = latest;
-	if (found === undefined) return "Reading your usage…";
-	if (found.problem !== "") return found.problem;
-	const { account, top, others } = shownOf(latest);
-	if (account === undefined) return "This chat's account reports no usage.";
-	const { title, note } = account;
-	if (top === undefined) return note === "" ? `${title}: no usage limits were reported.` : note;
-	const reset = top.reset === "" ? "" : `, ${top.reset}`;
-	return [`${title}: ${top.label} ${top.percent}% left${reset}.`, account.stale, othersText(others)].filter((part) => part !== "").join(" ");
+/** What the three colours mean, once, under the list. */
+function Colours({ words: { t } }: { readonly words: Words }) {
+	return (
+		<p className={styles.colours}>
+			{(["over", "between", "under"] as const).map((name, at) => (
+				<span className={styles.colour} key={name}>
+					<span aria-hidden="true" className={styles.dot} data-tone={(["ok", "warn", "danger"] as const)[at]} />
+					{t(name)}
+				</span>
+			))}
+		</p>
+	);
 }
 
 /** A meter bent into an icon: what the open chat's account has left. The green dot: that is little, others have room. */
 export function Ring({ latest }: { readonly latest: Latest }) {
 	const { top, others } = shownOf(latest);
-	return <Gauge others={others} percent={top?.percent} tone={latest.found === undefined ? "reading" : (top?.tone ?? "none")} />;
-}
-
-type GaugeProps = { readonly percent: number | undefined; readonly tone: string; readonly others?: number };
-
-function Gauge({ percent, tone, others = 0 }: GaugeProps) {
+	const percent = top?.percent;
 	return (
 		<svg
 			aria-hidden="true"
 			className={styles.ring}
-			data-tone={tone}
+			data-tone={latest.found === undefined ? "reading" : (top?.tone ?? "none")}
 			height={20}
 			viewBox="0 0 20 20"
 			width={20}
@@ -98,7 +160,7 @@ function Gauge({ percent, tone, others = 0 }: GaugeProps) {
 			{percent === undefined || percent === 0 ? null : (
 				<circle className={styles.ringFill} cx={10} cy={10} pathLength={100} r={7} strokeDasharray={`${percent} 100`} />
 			)}
-			{others === 0 ? null : <circle className={styles.ringOthers} cx={10} cy={10} data-pc-usage-others={others} r={2.5} />}
+			{others.length === 0 ? null : <circle className={styles.ringOthers} cx={10} cy={10} data-pc-usage-others={others.length} r={2.5} />}
 		</svg>
 	);
 }
