@@ -16,10 +16,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Account, sentenceOf } from "./accounts.tsx";
 import { Usage } from "./contract.ts";
 import { ChatAccount } from "./chat.tsx";
+import { HistoryPane } from "./history-pane.tsx";
 import { NOT_YOURS, SLASH } from "./host.ts";
 import { publish, shownOf, useLatest } from "./latest.ts";
 import { messages, usagePlugin } from "./plugin.ts";
@@ -45,6 +46,9 @@ function UsageHold() {
 	const sheet = useSheet();
 	const { open } = sheet;
 	const reading = useReading();
+	// Which of the two the sheet shows: the accounts as they stand now, or the history of what was spent (the pi CLI's
+	// own two views, /usage and its History).
+	const [seen, setSeen] = useState<"now" | "history">("now");
 	useCommand(OpenUsage, () => open(SHEET));
 	useEffect(() => {
 		const page = globalThis as { [COMMANDS]?: Commands };
@@ -56,8 +60,24 @@ function UsageHold() {
 		};
 	}, [open]);
 	return sheet.isOpen(SHEET) ? (
-		<SheetFrame onClose={sheet.close} title="Usage">
-			<Accounts {...reading} />
+		<SheetFrame onClose={sheet.close} title={seen === "history" ? "History" : "Usage"}>
+			<div aria-label="Usage" className={styles.views} role="group">
+				<Button
+					aria-pressed={seen === "now"}
+					hierarchy={seen === "now" ? "primary" : "tertiary"}
+					onClick={() => setSeen("now")}
+				>
+					Now
+				</Button>
+				<Button
+					aria-pressed={seen === "history"}
+					hierarchy={seen === "history" ? "primary" : "tertiary"}
+					onClick={() => setSeen("history")}
+				>
+					History
+				</Button>
+			</div>
+			{seen === "now" ? <Accounts {...reading} /> : <HistoryPane />}
 		</SheetFrame>
 	) : null;
 }
