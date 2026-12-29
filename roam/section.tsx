@@ -6,7 +6,7 @@ import { bool } from "@earendil-works/pi-roam/v1";
 import { KeyboardArrowDownIcon, plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { Accounts, Ring } from "./accounts.tsx";
 import type { AccountUsage } from "./contract.ts";
-import { type Latest, rowsOf, shownOf, useLatest, usedUpOf } from "./latest.ts";
+import { type Latest, rowsOf, shownOf, useLatest, waitsFor } from "./latest.ts";
 import styles from "./usage.module.css";
 import { useWords, type Words } from "./words.ts";
 
@@ -17,8 +17,8 @@ type FoldProps = { readonly latest: Latest; readonly words: Words; readonly open
 
 /** "5 hours 13% · Week 48% left": the window that stops this chat, and the longest one beside it. */
 function windowsText(account: AccountUsage, stops: string, { t, windowOf, usedUp }: Words): string {
-	const out = usedUpOf(account);
-	if (out !== undefined && out.id === stops) return usedUp(out);
+	const out = waitsFor(account);
+	if (out !== undefined) return usedUp(account, out);
 	const measured = rowsOf(account).filter(({ left }) => left !== undefined);
 	const last = measured.filter(({ id }) => id !== stops).at(-1);
 	const shown = measured.filter((one) => one.id === stops || one === last);

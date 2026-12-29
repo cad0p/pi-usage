@@ -3,7 +3,7 @@
 // the idea, none of its code). Numbers and colours are the pi CLI's: percent left, bars that empty, green, yellow and red.
 import { Meter } from "@earendil-works/elanor-react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, type Latest, rowsOf, shownOf, usedUpOf } from "./latest.ts";
+import { firstOf, type Latest, rowsOf, shownOf, usedUpOf, waitsFor } from "./latest.ts";
 import styles from "./usage.module.css";
 import type { Words } from "./words.ts";
 
@@ -59,11 +59,26 @@ function named([provider, count]: readonly [string, number]): string {
 
 type ProviderProps = Marks & { readonly provider: string; readonly accounts: readonly AccountUsage[]; readonly full: boolean };
 
-/** One provider's accounts, the keys without windows last. A provider with one account is that account. */
+/** From this many accounts of one provider on that wait for the same moment, they are one line. */
+const SAME = 3;
+
+/**
+ * One provider's accounts: those with something left, those used up, then the keys without windows. A provider with one
+ * account is that account.
+ */
 function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
-	const { t } = marks.words;
+	const { t, timeOf } = marks.words;
 	const several = accounts.length > 1;
-	const ordered = [...accounts.filter(({ windows }) => windows.length > 0), ...accounts.filter(({ windows }) => windows.length === 0)];
+	const waiting = new Map<string, AccountUsage[]>();
+	for (const account of accounts) {
+		const window = waitsFor(account);
+		if (window === undefined || account === marks.here) continue;
+		waiting.set(timeOf(window), [...(waiting.get(timeOf(window)) ?? []), account]);
+	}
+	const together = [...waiting].filter(([, those]) => those.length >= SAME);
+	const single = accounts.filter((account) => !together.some(([, those]) => those.includes(account)));
+	const rank = (account: AccountUsage) => (account === marks.here ? 0 : account.windows.length === 0 ? 3 : waitsFor(account) === undefined ? 1 : 2);
+	const ordered = [...single].sort((a, b) => rank(a) - rank(b));
 	return (
 		<section aria-label={provider} className={styles.provider} data-pc-usage-provider={provider}>
 			{several ? (
@@ -74,6 +89,12 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 			{ordered.map((account) => (
 				<Account account={account} full={full} key={account.id} name={several ? account.name : account.title} {...marks} />
 			))}
+			{together.map(([time, those]) => (
+				<div className={styles.account} data-pc-usage-together={those.length} key={time}>
+					<p className={styles.usedUp}>{t("manyUsedUp", those.length, time)}</p>
+					{full ? <p className={styles.names}>{those.map(({ name }) => name).join(", ")}</p> : null}
+				</div>
+			))}
 		</section>
 	);
 }
@@ -83,8 +104,9 @@ type AccountProps = Marks & { readonly account: AccountUsage; readonly name: str
 function Account({ account, name, full, here, first, words }: AccountProps) {
 	const { t, windowOf, renewsOf, usedUp } = words;
 	const { note, stale, bad, key } = account;
-	const windows = rowsOf(account);
-	const out = usedUpOf(account);
+	const out = waitsFor(account);
+	// Every window empty is one line too; a used-up week leaves the month beside it standing.
+	const windows = out !== undefined && usedUpOf(account) === undefined ? [out] : rowsOf(account);
 	const none = windows.length === 0;
 	const said = key || (note === "" && !none) ? "" : stale !== "" || none || full ? note : "";
 	return (
@@ -98,7 +120,7 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 			{windows.map((window) =>
 				window === out ? (
 					<p className={styles.usedUp} key={window.id}>
-						{usedUp(window)}
+						{usedUp(account, window)}
 					</p>
 				) : (
 					<WindowRow full={full} key={window.id} name={windowOf(window)} renews={renewsOf(window)} window={window} words={words} />

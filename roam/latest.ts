@@ -74,6 +74,14 @@ export function rowsOf(account: AccountUsage): readonly UsageWindow[] {
 	return account.windows.filter((one) => one === out || one.name === "" || LENGTHS.indexOf(one.name) > LENGTHS.indexOf(out.name));
 }
 
+/** The window an account with nothing left waits for: its used-up week, or, with every window empty, the first to renew. */
+export function waitsFor(account: AccountUsage): UsageWindow | undefined {
+	const { windows } = account;
+	const out = usedUpOf(account);
+	if (out !== undefined || windows.length === 0 || windows.some(({ left }) => left?.percent !== 0)) return out;
+	return [...windows].sort((a, b) => (a.renewsIn ?? Infinity) - (b.renewsIn ?? Infinity))[0];
+}
+
 /** The account to use first: much of its week or month is left, and that window ends before any other such one. */
 export function firstOf({ found }: Latest): { readonly account: AccountUsage; readonly window: UsageWindow } | undefined {
 	const lost = (found?.accounts ?? []).flatMap((account) => account.windows.filter(({ id }) => id === account.lost).map((window) => ({ account, window })));

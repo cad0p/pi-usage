@@ -2,7 +2,7 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, hasRoom, type Latest, shownOf } from "./latest.ts";
+import { firstOf, hasRoom, type Latest, shownOf, usedUpOf } from "./latest.ts";
 import { humanDuration } from "./lib/src/model.js";
 import { messages } from "./plugin.ts";
 
@@ -44,7 +44,8 @@ export function useWords(latest: Latest) {
 		const until = other === undefined ? "" : t("untilThen", other.provider === account.provider ? other.name : other.title);
 		return `${use} ${[wait, until].filter((part) => part !== "").join("; ")}.`;
 	};
-	const usedUp = (window: UsageWindow) => t("usedUp", windowOf(window), timeOf(window));
+	const usedUp = (account: AccountUsage, window: UsageWindow) =>
+		usedUpOf(account) === undefined && account.windows.length > 1 ? t("allUsedUp", timeOf(window)) : t("usedUp", windowOf(window), timeOf(window));
 	/** With nothing to use first, the open chat's account nearly used up: which window, and who has room. */
 	const goneLine = () => {
 		const { account, top, others } = shownOf(latest);
@@ -63,7 +64,7 @@ export function useWords(latest: Latest) {
 		if (found.problem !== "") return found.problem;
 		return shownOf(latest).account === undefined ? t("notReported") : "";
 	};
-	return { t, windowOf, renewsOf, usedUp, firstLine, goneLine, missingLine };
+	return { t, windowOf, timeOf, renewsOf, usedUp, firstLine, goneLine, missingLine };
 }
 
 export type Words = ReturnType<typeof useWords>;
