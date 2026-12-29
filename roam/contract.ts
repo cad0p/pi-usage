@@ -1,5 +1,5 @@
 // What the page asks the server: every account's usage, as finished words and a percentage.
-import { arr, bool, method, obj, oneOf, opt, Server, str, type Static, unsafe } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, method, num, obj, oneOf, opt, Server, str, type Static, unsafe } from "@earendil-works/pi-roam/v1";
 import { usagePlugin } from "./plugin.ts";
 
 /** How a window stands, by the pi CLI's rule (lib/src/render/theme.js): green, yellow or red. */

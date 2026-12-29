@@ -69,12 +69,13 @@ export function HistoryPane() {
 		};
 	}, [plain, run]);
 
-	if (refused) return <p className={styles.quiet}>The history could not be asked for on this piercloud.</p>;
+	// Refused or failed: the app's own words for it, never a page's own guess (a denial says why it was one).
+	if (refused) return <p className={styles.quiet}>{refusalOf(hold)}</p>;
 
 	const totals = found?.totals;
 	const left = count === undefined ? 0 : count.chats - count.counted;
 	return (
-		<div className={styles.history} data-pc-usage-history={found === undefined ? "reading" : "ready"}>
+		<div className={styles.history} data-pc-usage-history={refused ? "refused" : found === undefined ? "reading" : "ready"}>
 			<div aria-label="The window" className={styles.choices} role="group">
 				{CHOICES.map((one) => {
 					const here = one.days === choice.days && one.grain === choice.grain;
@@ -133,6 +134,13 @@ export function HistoryPane() {
 			) : null}
 		</div>
 	);
+}
+
+/** Why the history could not be asked for: the app's own sentence, or this page's when it gave none. */
+function refusalOf(hold: { readonly kind: string; readonly why?: string; readonly error?: string }): string {
+	if (hold.kind === "failed") return hold.error ?? "";
+	if (hold.why !== undefined && hold.why !== "") return hold.why;
+	return "The history could not be asked for on this piercloud.";
 }
 
 /** "5 chats", "1 chat". */

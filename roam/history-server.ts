@@ -1,6 +1,6 @@
-// The history on the server: this plugin's own table of spend, and the two methods the page calls. `read` answers from
-// the table (so the page opens at once, however many chats there are); `catchUp` fills it from the chats the reader may
-// read, a few at a time, and never reads one twice without new activity.
+// The history on the server: the History remote the page calls, and the reading that fills the store's table. `read`
+// answers from the store's table (so the sheet opens at once, however many chats there are); `catchUp` books the chats
+// the reader may read, a few at a time, and never reads one twice without new activity.
 //
 // WHERE EACH FACT COMES FROM, and nothing else:
 // - the reader's chats: the sessions plugin's own list, held as the caller (`SelectionList` over `Chats`), so Roam's own
@@ -9,62 +9,25 @@
 // - the spend: the conversation's own `pi.usage` document, through the sessions plugin's conversation view — the one
 //   wake a chat costs, and only when it moved since the last booking.
 //
-// The ledger is cumulative and carries no date, so a chat's spend is booked where it is first seen: to the day it last
-// moved, and after that to today (history.ts's `bookingOf`).
+// The tables and the booking are the store's (history-store.ts): persisted data belongs to a `local` with empty params.
 import {
 	allow,
-	and,
 	constant,
 	type FacetHost,
-	gte,
-	json,
-	lt,
-	num,
 	type PiRoamPrincipal,
 	PI_WORKSPACE,
-	query,
 	SelectionList,
 	SessionId,
 	sessionOf,
-	str,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { History } from "./contract.ts";
-import { bookingOf, type ChatRow, modelsOf, rowsOf, type SpendRow } from "./history.ts";
+import { type ChatRow, modelsOf, rowsOf, type SpendRow } from "./history.ts";
+import { type BookedRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
 import { bucketAfter, bucketOf, windowStart } from "./lib/src/pc/history-rows.js";
 import { usagePlugin } from "./plugin.ts";
-
-/** One model's spend in one UTC day: the history's own table, and the only thing `read` draws. */
-const SpendDay = usagePlugin.table("spend-day", {
-	version: 1,
-	columns: {
-		at: num(),
-		model: str(),
-		input: num(),
-		output: num(),
-		cacheRead: num(),
-		cacheWrite: num(),
-		tokens: num(),
-		cost: num(),
-	},
-	key: ["at", "model"],
-});
-
-/** That chat `session` spent on `model` that day: one row per chat and model and day, so a bucket counts a chat once. */
-const ChatDay = usagePlugin.table("chat-day", {
-	version: 1,
-	columns: { at: num(), model: str(), session: SessionId },
-	key: ["at", "model", "session"],
-});
-
-/** What was booked for one chat: the last activity seen, and its ledger as it was then. */
-const BookedChat = usagePlugin.table("booked-chat", {
-	version: 1,
-	columns: { session: SessionId, at: num(), day: num(), ledger: json() },
-	key: ["session"],
-});
 
 /** Every session, in id order: what this plugin walks, held as the caller, so Roam's own answer filters it. */
 const Chats = usagePlugin.selection("chats", { kinds: [SessionWorkspace], depth: "everything", sort: [] });
@@ -106,33 +69,15 @@ function firstView(watch: { readonly value: unknown; start: (one: (call: any) =>
 	});
 }
 
-/** Serves the history's selection, its tables and the `History` remote. */
+/** Serves the history's selection, its store and the `History` remote. */
 export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 	serveSelections(host, [Chats]);
+	serveHistoryStore(host);
 	host.serve(
 		History,
 		(_params, _principal, _admitted, self) => {
-			const spend = self.table(SpendDay);
-			const seen = self.table(ChatDay);
-			const booked = self.table(BookedChat);
+			const store = self.get(HistoryStore, {});
 			const things = self.get(Things, {});
-			const spendRows = self.queries(
-				spend,
-				{ map: (row) => row, reads: ["at", "model", "input", "output", "cacheRead", "cacheWrite", "tokens", "cost"] },
-				{
-					between: ({ from, to }) => query(SpendDay).where((row) => and(gte(row.at, from), lt(row.at, to))),
-				},
-			);
-			const seenRows = self.queries(
-				seen,
-				{ map: (row) => row, reads: ["at", "model", "session"] },
-				{
-					between: ({ from, to }) => query(ChatDay).where((row) => and(gte(row.at, from), lt(row.at, to))),
-				},
-			);
-			const bookedRows = self.queries(booked, { map: (row) => row, reads: ["session", "at", "day", "ledger"] }, {
-				all: () => query(BookedChat),
-			});
 
 			/** The chats this caller may read, with their last activity and main conversation: no worker is asked here. */
 			const chatsOf = async (ctx): Promise<Chat[]> => {
@@ -161,8 +106,8 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 
 			/**
 			 * Books chat `chat`'s spend: its conversation's `pi.usage`, less what was booked last time, into the day
-			 * `bookingOf` names. A chat whose view has not arrived in `VIEW_MS` is left for the next pass: nothing is
-			 * booked that was not read.
+			 * `bookingOf` names (the store's own transaction). A chat whose view has not arrived in `VIEW_MS` is left for
+			 * the next pass: nothing is booked that was not read.
 			 */
 			const book = async (chat: Chat, ctx): Promise<void> => {
 				const held = await ctx.get(AgentConversation, { session: chat.session, conversation: chat.conversation });
@@ -175,34 +120,7 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				if (view === undefined) return;
 				const models = modelsOf(view.docs?.["pi.usage"] as { models?: Record<string, unknown> } | undefined);
-				const now = Date.now();
-				await self.tx(async (tx) => {
-					const last = await tx.get(BookedChat, { session: chat.session });
-					const booking = bookingOf(models, last?.ledger as Record<string, unknown> | undefined, {
-						now,
-						touchedAt: chat.at,
-					});
-					for (const row of booking.rows) {
-						const one = await tx.get(SpendDay, { at: row.at, model: row.model });
-						if (one === undefined) tx.put(SpendDay, row);
-						else {
-							tx.update(SpendDay, { at: row.at, model: row.model }, {
-								input: one.input + row.input,
-								output: one.output + row.output,
-								cacheRead: one.cacheRead + row.cacheRead,
-								cacheWrite: one.cacheWrite + row.cacheWrite,
-								tokens: one.tokens + row.tokens,
-								cost: one.cost + row.cost,
-							});
-						}
-						// One row per chat and model and day: a bucket counts a chat once however many passes it took.
-						if ((await tx.get(ChatDay, { at: row.at, model: row.model, session: chat.session })) === undefined) {
-							tx.put(ChatDay, { at: row.at, model: row.model, session: chat.session });
-						}
-					}
-					if (last === undefined) tx.put(BookedChat, { session: chat.session, at: chat.at, day: booking.day, ledger: models });
-					else tx.update(BookedChat, { session: chat.session }, { at: chat.at, day: booking.day, ledger: models });
-				}, ctx);
+				await store.book({ session: chat.session, at: chat.at, models, now: Date.now() }, ctx);
 			};
 
 			return {
@@ -210,8 +128,8 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const now = Date.now();
 					const from = windowStart(grain, days, now);
 					const to = bucketAfter(grain, bucketOf(grain, now));
-					const spendPage = self.list("spend", [[spendRows.between, { from, to }]], { first: ROWS_MAX });
-					const seenPage = self.list("seen", [[seenRows.between, { from, to }]], { first: ROWS_MAX });
+					const spendPage = self.list("spend", [[store.spend.between, { from, to }]], { first: ROWS_MAX });
+					const seenPage = self.list("seen", [[store.seen.between, { from, to }]], { first: ROWS_MAX });
 					const window = rowsOf(spendPage.value as readonly SpendRow[], seenPage.value as readonly ChatRow[], {
 						from,
 						to,
@@ -221,12 +139,8 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				catchUp: async ({ limit }, ctx) => {
 					const chats = await chatsOf(ctx);
-					const waitings = new Map(
-						(self.list("booked", [[bookedRows.all, {}]], { first: ROWS_MAX }).value as readonly {
-							session: SessionId;
-							at: number;
-						}[]).map((row) => [row.session, row.at]),
-					);
+					const bookedPage = self.list("booked", [[store.booked.all, {}]], { first: ROWS_MAX });
+					const waitings = new Map((bookedPage.value as readonly BookedRow[]).map((row) => [row.session, row.at]));
 					// The chats that moved since they were last booked, the newest first: a page opened on a fresh
 					// piercloud counts what was used lately before what was used a year ago.
 					const due = chats
