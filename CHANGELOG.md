@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 <!-- Add your curated release notes here. -->
 <!-- USER-EDITABLE SECTION END -->
 
+### 💼 Other
+
+- A window at its reset says "resetting now", not "resetsting now" (closes #86)
+
 
 ## [0.12.0] - 2026-12-29
 
