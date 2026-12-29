@@ -17,13 +17,21 @@ import { DatabaseSync } from "node:sqlite";
 import { personOfInput, type AnswerData } from "./history-answers.ts";
 
 /** One store's answers, and the newest entry id that was read out of it. */
-export type StoreRead = { readonly answers: readonly AnswerData[]; readonly upTo: number };
+export type StoreRead = { readonly answers: readonly AnswerData[]; readonly upTo: number; readonly who: string };
 
 /** The entries table of a Durable store, as its schema names it. */
 const ENTRIES = "pi.harness.durable:entries";
 
 /** How long a locked store is waited for, in milliseconds: a chat that is writing is not made to wait for this. */
 const BUSY_MS = 800;
+
+/**
+ * NOTHING HERE WAKES A CHAT. This file opens the store's SQLite file and reads rows: no conversation view, no worker, no
+ * session object. That is the whole reason the history is read from the files: asking a chat's `AgentConversation` for its
+ * entries STARTS that chat's worker (~127 MB each, measured on pier 16:29Z), so a page that counted the past through the
+ * conversation door would start a person's old chats one after another, and the counting itself would fill the memory of
+ * the piercloud. A read-only file read has none of that.
+ */
 
 /** One stored entry as the walk reads it: its id, its conversation, its record's JSON. */
 type Row = { readonly id: number; readonly conversation_id: number; readonly record: string };
@@ -75,17 +83,24 @@ function rowOf(record: Record, conversation: string, entry: number, person: stri
  * newest entry id seen (the mark a later pass starts after). `undefined` when the store is locked or unreadable now, so
  * a pass over a chat that is working leaves it alone and tries next time.
  */
-export function readStore(file: string): StoreRead | undefined {
+export function readStore(file: string, from: { readonly after?: number; readonly who?: string } = {}): StoreRead | undefined {
+	const after = from.after ?? 0;
 	let db: DatabaseSync | undefined;
 	try {
 		db = new DatabaseSync(file, { readOnly: true });
 		// Belt and braces: a readable handle that is told not to write, and not to wait on a chat that is writing.
 		db.exec("PRAGMA query_only = 1");
 		db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
-		const rows = db.prepare(`SELECT id, conversation_id, record FROM "${ENTRIES}" ORDER BY id ASC`).all() as unknown as Row[];
+		// Only what is newer than the mark: an indexed range by entry id, so a chat with thousands of answers is paid for once.
+		const rows = db
+			.prepare(`SELECT id, conversation_id, record FROM "${ENTRIES}" WHERE id > ? ORDER BY id ASC`)
+			.all(after) as unknown as Row[];
 		const answers: AnswerData[] = [];
-		let who = "";
-		let upTo = 0;
+		// WHO: the person whose input this answer answered. The chat's last input before this range is outside it, so a pass
+		// that starts mid-chat remembers the person it saw last time in the mark's own row (the server keeps `person` beside
+		// `upTo`); an empty one here means no person has spoken in the part that was read.
+		let who = from.who ?? "";
+		let upTo = after;
 		for (const row of rows) {
 			upTo = Math.max(upTo, Number(row.id));
 			let record: Record;
@@ -100,7 +115,7 @@ export function readStore(file: string): StoreRead | undefined {
 			const one = rowOf(record, String(row.conversation_id), Number(row.id), who);
 			if (one !== undefined) answers.push(one);
 		}
-		return { answers, upTo };
+		return { answers, upTo, who };
 	} catch {
 		return undefined;
 	} finally {

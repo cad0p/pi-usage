@@ -52,22 +52,6 @@ const Answer = usagePlugin.table("answer", {
 });
 
 /**
- * How far one chat's answers have been read out of its main conversation, in entry ids: the pass reads only what is
- * newer, so a chat with a thousand answers is paid for once.
- */
-// `upTo` is the newest entry id read out of that conversation (where the next read starts); `at` is the chat's own last
-// activity when it was read (epoch milliseconds), which is what says whether the chat has moved since. Two units on
-// purpose: an entry id is not a time, and comparing the two made every chat look unfinished for ever (a table version 2
-// adds `at` to rows written at version 1, which start at 0 and are read once more).
-const Read = usagePlugin.table("answer-read", {
-	version: 1,
-	columns: { session: SessionId, conversation: str(), upTo: num() },
-	key: ["session", "conversation"],
-});
-
-const ReadNow = evolveTable(Read, (table) => table.add("at", num({ default: 0 })));
-
-/**
  * A session store the past pass has read whole, by the session its folder is named after, and the newest entry id it
  * read out of it: one mark per finished database, so a pass that is stopped (a restart, a closed page) goes on where it
  * stopped instead of reading the same store again.
@@ -78,8 +62,13 @@ const Walked = usagePlugin.table("answer-walked", {
 	key: ["store"],
 });
 
+// WHERE THE LIVE HALF LIVES NOW: the same mark, plus the person the store's last input named, read forward from it. A
+// version 2 adds the person of the input that came last time: a pass that starts mid-chat would otherwise book a sub-agent's
+// answer to nobody.
+const WalkedNow = evolveTable(Walked, (table) => table.add("who", str({ default: "" })));
+
 /** How far one store's past has been read, as a reader gets it. */
-export const WalkedLine = obj({ store: str(), upTo: num() });
+export const WalkedLine = obj({ store: str(), upTo: num(), who: str() });
 
 /** A window's arguments: the person it is read for, and two epoch milliseconds. */
 const Between = obj({ person: str(), from: int({ min: 0 }), to: int({ min: 0 }) });
@@ -151,7 +140,7 @@ export type AnswerSpentRow = {
 };
 export type AnswerSeenRow = AnswerSpentRow & { person: string; session: string; conversation: string };
 export type ReadRow = { session: string; conversation: string; upTo: number; at: number };
-export type WalkedRow = { store: string; upTo: number };
+export type WalkedRow = { store: string; upTo: number; who: string };
 /** One answer the past pass read out of a store: its counts, its conversation and (for the key) its own entry id. */
 export type AnswerSpentOnRow = {
 	person: string;
@@ -174,24 +163,12 @@ export const HistoryStore = usagePlugin.local("history-store", {
 	members: {
 		/** Every answer of person `person` in [`from`, `to`), the window's own rows. */
 		answers: queries(AnswerLine, { between: Between }),
-		/** How far every chat has been read so far. */
-		reads: queries(ReadLine, { all: obj({}) }),
-		/** Which session stores the past pass has read whole. */
+		/** Which session stores have been read, and how far: the past once, then every answer since. */
 		walked: queries(WalkedLine, { all: obj({}) }),
 		/** Stores answers that came out of a session's own store: each under its own person and its own conversation, no mark. */
 		add: method(obj({ session: SessionId, rows: arr(AnswerSpentOn) }), obj({ added: num() })),
-		/** Marks session `store` as read whole up to `upTo`. */
-		walkedTo: method(obj({ store: str(), upTo: num() }), obj({})),
-		/**
-		 * Books the answers of chat (`session`, `conversation`) that are not stored yet — each under ITS OWN person, never
-		 * the reader's — and moves the chat's read mark to `upTo` in the same transaction. Answers already stored under that
-		 * key are left as they are, so the live half and the pass over what was already stored can both reach one answer and
-		 * it stays one row, however many people read the page.
-		 */
-		book: method(
-			obj({ session: SessionId, conversation: str(), upTo: num(), at: num(), rows: arr(AnswerSpent) }),
-			obj({ added: num() }),
-		),
+		/** Moves store `store`'s mark to `upTo`, and the person its last input named to `who`. */
+		walkedTo: method(obj({ store: str(), upTo: num(), who: str() }), obj({})),
 	},
 });
 
@@ -199,8 +176,7 @@ export const HistoryStore = usagePlugin.local("history-store", {
 export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(HistoryStore, (_params, self) => {
 		const answers = self.table(Answer);
-		const reads = self.table(ReadNow);
-		const walked = self.table(Walked);
+		const walked = self.table(WalkedNow);
 		return {
 			answers: self.queries(
 				answers,
@@ -226,10 +202,7 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Answer).where((row) => and(eq(row.person, person), gte(row.at, from), lt(row.at, to))),
 				},
 			),
-			reads: self.queries(reads, { reads: ["session", "conversation", "upTo", "at"] }, {
-				all: (_none: Record<string, never>) => query(ReadNow),
-			}),
-			walked: self.queries(walked, { reads: ["store", "upTo"] }, { all: (_none: Record<string, never>) => query(Walked) }),
+			walked: self.queries(walked, { reads: ["store", "upTo", "who"] }, { all: (_none: Record<string, never>) => query(WalkedNow) }),
 			add: async ({ session, rows }: { session: SessionId; rows: readonly AnswerSpentOnRow[] }, ctx: Context) => {
 				let added = 0;
 				await self.tx(async (tx) => {
@@ -243,38 +216,13 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 				return { added };
 			},
-			walkedTo: async ({ store, upTo }: { store: string; upTo: number }, ctx: Context) => {
+			walkedTo: async ({ store, upTo, who }: { store: string; upTo: number; who: string }, ctx: Context) => {
 				await self.tx(async (tx) => {
 					const held = await tx.get(walked, { store });
-					if (held === undefined) tx.put(walked, { store, upTo });
-					else if (upTo > held.upTo) tx.update(walked, { store }, { upTo });
+					if (held === undefined) tx.put(walked, { store, upTo, who });
+					else tx.update(walked, { store }, { upTo: Math.max(upTo, held.upTo), who: who === "" ? held.who : who });
 				}, ctx);
 				return {};
-			},
-			book: async (
-				{
-					session,
-					conversation,
-					upTo,
-					at,
-					rows,
-				}: { session: SessionId; conversation: string; upTo: number; at: number; rows: readonly AnswerSpentRow[] },
-				ctx: Context,
-			) => {
-				let added = 0;
-				await self.tx(async (tx) => {
-					for (const row of rows) {
-						// Answers of this chat's main conversation: the ones the live half wrote into it, plus its own.
-						const key = { person: row.person, session, conversation, entry: row.entry };
-						if ((await tx.get(answers, key)) !== undefined) continue;
-						tx.put(answers, { ...row, ...key });
-						added += 1;
-					}
-					const held = await tx.get(reads, { session, conversation });
-					if (held === undefined) tx.put(reads, { session, conversation, upTo, at });
-					else tx.update(reads, { session, conversation }, { upTo: Math.max(upTo, held.upTo), at: Math.max(at, held.at) });
-				}, ctx);
-				return { added };
 			},
 		};
 	});

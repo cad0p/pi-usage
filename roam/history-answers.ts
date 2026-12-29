@@ -1,5 +1,5 @@
-// The one row this history keeps: a finished model answer, written down when it happens. This file is pure (no
-// framework, no store, no facet), so a try runs THIS file.
+// The one row this history keeps: a finished model answer, read out of the store where it was written. This file is pure
+// (no framework, no store, no facet), so a try runs THIS file.
 //
 // WHY AN ANSWER AND NOT A CHAT: a conversation's own ledger (`pi.usage`) carries no date, so a chat's spend can only be
 // booked to the day it was last seen, and a chat's ledger holds one conversation's spend — never its sub-agents'. An
@@ -9,13 +9,6 @@
 //
 // NOTHING OF A CHAT'S TEXT IS EVER READ HERE: a row holds who, when, which chat, which conversation, which model, the
 // four token counts, the total and its cost.
-
-/** The kind of the bookkeeping entry the worker appends to a chat's main conversation: one per answer.
- *
- * It draws nothing (an entry with no `model` and no renderer is no row, plugins/transcript/rows/entry-row.tsx:47) and
- * it never reaches a model (an entry with no `model` is no context), so a chat looks and answers exactly as before.
- */
-export const ANSWER_ENTRY = "pc.usage.answer";
 
 /** What one answer spent, as the worker writes it into the chat's main conversation: no person (a worker does not know
  * the chat's person; the server books it under the person the chat belongs to) and no text. */
