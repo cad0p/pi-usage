@@ -8,8 +8,11 @@
 // package's durable half inside pc-agentd (agent-read.js); the others by pc-model-relay, over its admin socket's
 // GET /v1/usage. Both answer a filtered copy of the provider's numbers and neither has a verb that reads a credential.
 // Nothing here can name a URL, a provider or a header.
+import { existsSync } from "node:fs";
 import { readAgent } from "./agent-read.js";
+import { collectQuota } from "./lib/src/engine.js";
 import { joined } from "./lib/src/pc/gate-usage.js";
+import { plainRows } from "./lib/src/plain-usage.js";
 import { readRelay } from "./lib/src/pc/relay-read.js";
 import { agoText, lastKept, quotaFromRelay, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { noPlanLine } from "./home-line.js";
@@ -90,9 +93,42 @@ export function usageV1(usage) {
 }
 
 const UNREACHABLE = { provider: "", label: "", kind: "", account: "", reason: "unreachable", fetchedAt: null, calls: 0, callsBy: {}, lastStatus: 0, quota: null };
+const NO_ACCOUNT = { ...UNREACHABLE, reason: "none" };
+const PLAIN_REASON = "No account is connected yet. Sign in with Pi, or with Claude Code, and it shows here.";
+
+/** A plain bb (nothing of piercloud around it): no relay or agent socket named by the environment or present on disk. */
+function plainMode() {
+  if (process.env.PC_MODEL_RELAY_ADMIN_SOCKET || process.env.PC_AGENT_SOCKET) return false;
+  try {
+    return !existsSync(ADMIN_SOCKET) && !existsSync(AGENT_SOCKET);
+  } catch {
+    return true;
+  }
+}
+
+let plainLast = null;
+let plainAt = 0;
+
+/** The plain bb reading: the CLI's own quota collector on the credentials this machine already has. */
+async function readPlain(force) {
+  const now = Date.now();
+  if (plainLast !== null && now - plainAt < (force ? 15_000 : 60_000)) return plainLast;
+  let report;
+  try {
+    report = await collectQuota({ localStats: false, timeoutMs: 10_000, force });
+  } catch {
+    report = { providers: [] };
+  }
+  const rows = plainRows(report);
+  const home = rows.find((row) => row.quota?.ok && row.quota.windows?.some((w) => typeof w.usedPercent === "number")) ?? rows[0] ?? NO_ACCOUNT;
+  plainLast = { rows, home };
+  plainAt = Date.now();
+  return plainLast;
+}
 
 /** The accounts that report usage, and the one the home page's line is about: the account a new chat starts on. */
 async function read(force) {
+  if (plainMode()) return await readPlain(force);
   const silent = () => undefined;
   const [relayed, gate] = await Promise.all([readRelayUsage(force).then(withLast).catch(silent), readAgent(AGENT_SOCKET, force).catch(silent)]);
   if (relayed === undefined && !gate?.accounts.length) return { rows: [], home: UNREACHABLE };
@@ -167,8 +203,9 @@ export default async function plugin(bb) {
     } catch {
       force = false;
     }
-    const { home: usage } = await current(force);
+    const { rows, home: usage } = await current(force);
     const stale = staleLine(usage);
-    return context.json({ usage, stale, reasonText: usage.reason && !stale ? REASON_TEXT[usage.reason] ?? "" : "" });
+    const reasonText = rows.length === 0 && plainMode() ? PLAIN_REASON : usage.reason && !stale ? REASON_TEXT[usage.reason] ?? "" : "";
+    return context.json({ usage, stale, reasonText });
   });
 }
