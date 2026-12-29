@@ -13,6 +13,7 @@ import {
 	arr,
 	bool,
 	eq,
+	evolveTable,
 	type Context,
 	type FacetHost,
 	gte,
@@ -54,11 +55,17 @@ const Answer = usagePlugin.table("answer", {
  * How far one chat's answers have been read out of its main conversation, in entry ids: the pass reads only what is
  * newer, so a chat with a thousand answers is paid for once.
  */
+// `upTo` is the newest entry id read out of that conversation (where the next read starts); `at` is the chat's own last
+// activity when it was read (epoch milliseconds), which is what says whether the chat has moved since. Two units on
+// purpose: an entry id is not a time, and comparing the two made every chat look unfinished for ever (a table version 2
+// adds `at` to rows written at version 1, which start at 0 and are read once more).
 const Read = usagePlugin.table("answer-read", {
 	version: 1,
 	columns: { session: SessionId, conversation: str(), upTo: num() },
 	key: ["session", "conversation"],
 });
+
+const ReadNow = evolveTable(Read, (table) => table.add("at", num({ default: 0 })));
 
 /**
  * A session store the past pass has read whole, by the session its folder is named after, and the newest entry id it
@@ -95,7 +102,7 @@ export const AnswerLine = obj({
 });
 
 /** How far one chat has been read, as a reader gets it. */
-export const ReadLine = obj({ session: SessionId, conversation: str(), upTo: num() });
+export const ReadLine = obj({ session: SessionId, conversation: str(), upTo: num(), at: num() });
 
 /** One answer as the past pass books it: the same, plus the conversation that answered it (Durable's own id). */
 const AnswerSpentOn = obj({
@@ -143,7 +150,7 @@ export type AnswerSpentRow = {
 	cost: number;
 };
 export type AnswerSeenRow = AnswerSpentRow & { person: string; session: string; conversation: string };
-export type ReadRow = { session: string; conversation: string; upTo: number };
+export type ReadRow = { session: string; conversation: string; upTo: number; at: number };
 export type WalkedRow = { store: string; upTo: number };
 /** One answer the past pass read out of a store: its counts, its conversation and (for the key) its own entry id. */
 export type AnswerSpentOnRow = {
@@ -181,7 +188,10 @@ export const HistoryStore = usagePlugin.local("history-store", {
 		 * key are left as they are, so the live half and the pass over what was already stored can both reach one answer and
 		 * it stays one row, however many people read the page.
 		 */
-		book: method(obj({ session: SessionId, conversation: str(), upTo: num(), rows: arr(AnswerSpent) }), obj({ added: num() })),
+		book: method(
+			obj({ session: SessionId, conversation: str(), upTo: num(), at: num(), rows: arr(AnswerSpent) }),
+			obj({ added: num() }),
+		),
 	},
 });
 
@@ -189,7 +199,7 @@ export const HistoryStore = usagePlugin.local("history-store", {
 export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(HistoryStore, (_params, self) => {
 		const answers = self.table(Answer);
-		const reads = self.table(Read);
+		const reads = self.table(ReadNow);
 		const walked = self.table(Walked);
 		return {
 			answers: self.queries(
@@ -216,7 +226,9 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 						query(Answer).where((row) => and(eq(row.person, person), gte(row.at, from), lt(row.at, to))),
 				},
 			),
-			reads: self.queries(reads, { reads: ["session", "conversation", "upTo"] }, { all: (_none: Record<string, never>) => query(Read) }),
+			reads: self.queries(reads, { reads: ["session", "conversation", "upTo", "at"] }, {
+				all: (_none: Record<string, never>) => query(ReadNow),
+			}),
 			walked: self.queries(walked, { reads: ["store", "upTo"] }, { all: (_none: Record<string, never>) => query(Walked) }),
 			add: async ({ session, rows }: { session: SessionId; rows: readonly AnswerSpentOnRow[] }, ctx: Context) => {
 				let added = 0;
@@ -244,8 +256,9 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 					session,
 					conversation,
 					upTo,
+					at,
 					rows,
-				}: { session: SessionId; conversation: string; upTo: number; rows: readonly AnswerSpentRow[] },
+				}: { session: SessionId; conversation: string; upTo: number; at: number; rows: readonly AnswerSpentRow[] },
 				ctx: Context,
 			) => {
 				let added = 0;
@@ -258,8 +271,8 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 						added += 1;
 					}
 					const held = await tx.get(reads, { session, conversation });
-					if (held === undefined) tx.put(reads, { session, conversation, upTo });
-					else if (upTo > held.upTo) tx.update(reads, { session, conversation }, { upTo });
+					if (held === undefined) tx.put(reads, { session, conversation, upTo, at });
+					else tx.update(reads, { session, conversation }, { upTo: Math.max(upTo, held.upTo), at: Math.max(at, held.at) });
 				}, ctx);
 				return { added };
 			},

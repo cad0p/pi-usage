@@ -166,7 +166,7 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					if (!answered.more) break;
 				}
-				await store.book({ session: chat.session, conversation: chat.conversation, upTo, rows }, ctx);
+				await store.book({ session: chat.session, conversation: chat.conversation, upTo, at: chat.at, rows }, ctx);
 				return { answers: rows.length, nameless };
 			};
 
@@ -193,31 +193,42 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 						const read = readStore(join(dataDir, "workers", session, "store.sqlite"));
 						// A store a chat is writing right now answers nothing: it is left for the next pass, unmarked.
 						if (read === undefined) continue;
-						await store.add({ session: session as SessionId, rows: read.answers }, ctx);
-						await store.walkedTo({ store: session, upTo: read.upTo }, ctx);
+						try {
+							await store.add({ session: session as SessionId, rows: read.answers }, ctx);
+							await store.walkedTo({ store: session, upTo: read.upTo }, ctx);
+						} catch {
+							continue;
+						}
 						walkedNow += 1;
 						if (read.answers.some((one) => one.person === "")) pastNameless += 1;
 					}
 					const marks = new Map(
-						((await store.reads.all.page({}, ROWS_MAX, ctx)).items as readonly ReadRow[]).map((row) => [markOf(row), row.upTo]),
+						((await store.reads.all.page({}, ROWS_MAX, ctx)).items as readonly ReadRow[]).map((row) => [markOf(row), row]),
 					);
 					// The chats that moved since they were last read, the newest first: a page opened on a fresh piercloud
-					// counts what was used lately before what was used a year ago.
+					// counts what was used lately before what was used a year ago. A chat's mark carries its own last activity
+					// (milliseconds), never its entry id, so the two are compared as the same kind of thing.
 					const due = chats
-						.filter(({ session, conversation, at }) => (marks.get(markOf({ session: String(session), conversation })) ?? 0) < at)
+						.filter(({ session, conversation, at }) => (marks.get(markOf({ session: String(session), conversation }))?.at ?? 0) < at)
 						.sort((a, b) => b.at - a.at)
 						.slice(0, limit ?? PASS);
 					let nameless = 0;
 					for (const chat of due) {
-						const booked = await book(chat, marks.get(markOf({ session: String(chat.session), conversation: chat.conversation })) ?? 0, ctx);
-						nameless += booked.nameless > 0 ? 1 : 0;
+						const mark = marks.get(markOf({ session: String(chat.session), conversation: chat.conversation }));
+						// A chat whose worker does not answer now is left unmarked for the next pass: nothing is booked that was not read.
+						try {
+							const booked = await book(chat, mark?.upTo ?? 0, ctx);
+							nameless += booked.nameless > 0 ? 1 : 0;
+						} catch {
+							continue;
+						}
 					}
 					// How far it got, read from the marks as they are now: a chat counts when its mark has reached its activity.
 					const after = new Map(
-						((await store.reads.all.page({}, ROWS_MAX, ctx)).items as readonly ReadRow[]).map((row) => [markOf(row), row.upTo]),
+						((await store.reads.all.page({}, ROWS_MAX, ctx)).items as readonly ReadRow[]).map((row) => [markOf(row), row]),
 					);
 					const left = chats.filter(
-						({ session, conversation, at }) => (after.get(markOf({ session: String(session), conversation })) ?? 0) < at,
+						({ session, conversation, at }) => (after.get(markOf({ session: String(session), conversation }))?.at ?? 0) < at,
 					).length;
 					// One line for chats whose answers belong to nobody readable: they are in no person's rows, and a sum that
 					// silently left them out would be a lie (brief 2b).
