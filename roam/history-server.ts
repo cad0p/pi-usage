@@ -128,19 +128,16 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const now = Date.now();
 					const from = windowStart(grain, days, now);
 					const to = bucketAfter(grain, bucketOf(grain, now));
-					const spendPage = self.list("spend", [[store.spend.between, { from, to }]], { first: ROWS_MAX });
-					const seenPage = self.list("seen", [[store.seen.between, { from, to }]], { first: ROWS_MAX });
-					const window = rowsOf(spendPage.value as readonly SpendRow[], seenPage.value as readonly ChatRow[], {
-						from,
-						to,
-						grain,
-					});
+					// A named query read at call time: `page` (a `self.list` is the factory's own, declared while it builds).
+					const spendRows = (await store.spend.between.page({ from, to }, ROWS_MAX, ctx)).items as readonly SpendRow[];
+					const seenRows = (await store.seen.between.page({ from, to }, ROWS_MAX, ctx)).items as readonly ChatRow[];
+					const window = rowsOf(spendRows, seenRows, { from, to, grain });
 					return { grain, from, to, ...window, problem: "" };
 				},
 				catchUp: async ({ limit }, ctx) => {
 					const chats = await chatsOf(ctx);
-					const bookedPage = self.list("booked", [[store.booked.all, {}]], { first: ROWS_MAX });
-					const waitings = new Map((bookedPage.value as readonly BookedRow[]).map((row) => [row.session, row.at]));
+					const bookedRows = (await store.booked.all.page({}, ROWS_MAX, ctx)).items as readonly BookedRow[];
+					const waitings = new Map(bookedRows.map((row) => [row.session, row.at]));
 					// The chats that moved since they were last booked, the newest first: a page opened on a fresh
 					// piercloud counts what was used lately before what was used a year ago.
 					const due = chats

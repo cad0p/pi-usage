@@ -122,13 +122,13 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 			) => {
 				let wrote = false;
 				await self.tx(async (tx) => {
-					const last = await tx.get(BookedChat, { session });
+					const last = await tx.get(booked, { session });
 					const booking = bookingOf(models, last?.ledger as Record<string, unknown> | undefined, { now, touchedAt: at });
 					for (const row of booking.rows) {
-						const one = await tx.get(SpendDay, { at: row.at, model: row.model });
-						if (one === undefined) tx.put(SpendDay, row);
+						const one = await tx.get(spend, { at: row.at, model: row.model });
+						if (one === undefined) tx.put(spend, row);
 						else {
-							tx.update(SpendDay, { at: row.at, model: row.model }, {
+							tx.update(spend, { at: row.at, model: row.model }, {
 								input: one.input + row.input,
 								output: one.output + row.output,
 								cacheRead: one.cacheRead + row.cacheRead,
@@ -138,13 +138,13 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 							});
 						}
 						// One row per chat and model and day: a bucket counts a chat once however many passes it took.
-						if ((await tx.get(ChatDay, { at: row.at, model: row.model, session })) === undefined) {
-							tx.put(ChatDay, { at: row.at, model: row.model, session });
+						if ((await tx.get(seen, { at: row.at, model: row.model, session })) === undefined) {
+							tx.put(seen, { at: row.at, model: row.model, session });
 						}
 						wrote = true;
 					}
-					if (last === undefined) tx.put(BookedChat, { session, at, day: booking.day, ledger: models });
-					else tx.update(BookedChat, { session }, { at, day: booking.day, ledger: models });
+					if (last === undefined) tx.put(booked, { session, at, day: booking.day, ledger: models });
+					else tx.update(booked, { session }, { at, day: booking.day, ledger: models });
 				}, ctx);
 				return { booked: wrote };
 			},
