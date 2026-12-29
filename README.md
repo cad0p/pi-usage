@@ -208,8 +208,6 @@ Pi Roam gives its keys to no plugin. Only the owner of that Pi Roam sees the num
 keys, tokens and e-mail addresses never reach the page. Claude is asked every five minutes at
 most, the others every minute, and the browser's cookies and history are never read.
 
-**bb:** on a piercloud, bb shows the same numbers in its Provider usage card and an agent tool. A plain bb is not supported.
-
 ### Manual Install / Development
 
 ```bash
