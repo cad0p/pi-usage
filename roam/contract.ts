@@ -18,6 +18,8 @@ const Window = obj({
 	left: opt(obj({ percent: Percent, tone: Tone })),
 	/** Seconds until it renews, counted from this answer; absent when the provider didn't say. */
 	renewsIn: opt(int({ min: 0 })),
+	/** Seconds from one renewal to the next; absent when nobody knows. */
+	lasts: opt(int({ min: 1 })),
 	note: str(),
 });
 

@@ -1,7 +1,7 @@
 // What the page draws, made from the relay's answer: pi-usage's own provider parsers, the pi CLI's colour rule and the
 // home card's sentences (lib/, vendored from src/). No socket here, so it is one test.
 import type { AccountUsage, Tone, UsageAnswer } from "./contract.ts";
-import { lostSoon, noPlanLine, tightest, windowName } from "./lib/src/pc/home-line.js";
+import { lostSoon, noPlanLine, tightest, windowLength, windowName } from "./lib/src/pc/home-line.js";
 import { nameOf, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey } from "./lib/src/render/theme.js";
@@ -70,7 +70,16 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 			const left = leftOf(w);
 			// Claude's "severity normal" is the colour in other words.
 			const note = w.note?.startsWith("severity ") ? "" : (w.note ?? "");
-			return { id: w.id, name: windowName(w), label: w.label.replace(/ window$/, ""), ...(left === undefined ? {} : { left }), ...renewsIn(w.resetsAt), note };
+			const lasts = windowLength(w);
+			return {
+				id: w.id,
+				name: windowName(w),
+				label: w.label.replace(/ window$/, ""),
+				...(left === undefined ? {} : { left }),
+				...renewsIn(w.resetsAt),
+				...(lasts === null ? {} : { lasts: Math.max(1, Math.round(lasts)) }),
+				note,
+			};
 		}),
 		...topOf(usage),
 		...(lost === null ? {} : { lost: lost.id }),

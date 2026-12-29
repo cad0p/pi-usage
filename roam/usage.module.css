@@ -81,6 +81,38 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+.meter {
+	position: relative;
+}
+
+/* Where even use would have the bar end now. It stands out above and below the bar, in the text's colour with an edge in
+   the page's, so it shows on every bar colour, in light and in dark. */
+.even,
+.evenSample {
+	inline-size: 2px;
+	block-size: 0.75rem;
+	border-radius: 1px;
+	background: var(--semantic-color-text-primary);
+	box-shadow: 0 0 0 1px var(--semantic-color-background-canvas);
+	forced-color-adjust: none;
+}
+
+.even {
+	position: absolute;
+	inset-block-start: 50%;
+	translate: -50% -50%;
+}
+
+.evenLine {
+	flex-basis: 100%;
+}
+
+.evenSample {
+	display: inline-block;
+	margin-inline: 1px var(--semantic-dimension-space-gap-x-small);
+	vertical-align: -0.125rem;
+}
+
 .left[data-tone="danger"] {
 	color: var(--semantic-color-text-negative);
 }

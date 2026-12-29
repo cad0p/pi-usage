@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeLine, lostSoon, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE } from "../bb/home-line.js";
+import { homeLine, lostSoon, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE, windowLength } from "../bb/home-line.js";
 
 // The live bodies, verbatim, read same-origin in the shared browser on :9333
 // (2026-12-20) from GET /api/v1/plugins/pi-usage/http/usage — the one endpoint
@@ -153,4 +153,12 @@ test("lostSoon: not while another empty window lasts as long, but after one that
 test("lostSoon: of two, the one that ends first; a window without a length goes by its name", () => {
   assert.equal(lost([planWindow("monthly", 720 * HOUR, 80, 100), week(80, 20)]), "weekly");
   assert.equal(lost([week(80, 20, { windowSeconds: null })]), "weekly");
+});
+
+test("windowLength: as the provider says, else by a name that settles it, and a month's name doesn't", () => {
+  assert.equal(windowLength({ label: "Weekly window", windowSeconds: 600_000 }), 600_000);
+  assert.equal(windowLength({ label: "5h window", windowSeconds: null }), 18_000);
+  assert.equal(windowLength({ label: "Weekly window", windowSeconds: 0 }), 604_800);
+  assert.equal(windowLength({ label: "Monthly window", windowSeconds: null }), null);
+  assert.equal(windowLength({ label: "Fable" }), null);
 });

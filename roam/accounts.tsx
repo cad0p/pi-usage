@@ -34,7 +34,7 @@ export function Accounts({ latest, words, full = false }: AccountsProps) {
 	const first = firstOf(latest);
 	const plans = accounts.some(({ windows }) => windows.some(({ name }) => name === "week" || name === "month"));
 	const advice = [words.firstLine() || (plans ? t("nothingLost") : ""), words.goneLine()].filter((line) => line !== "");
-	const measured = accounts.some(({ windows }) => windows.some(({ left }) => left !== undefined));
+	const bars = accounts.flatMap(barsOf);
 	return (
 		<>
 			{words.missingLine() === "" ? null : <p className={styles.quiet}>{words.missingLine()}</p>}
@@ -47,7 +47,7 @@ export function Accounts({ latest, words, full = false }: AccountsProps) {
 				<Provider accounts={members} first={first?.account} full={full} here={here} key={provider} provider={provider} words={words} />
 			))}
 			{silent.size === 0 ? null : <p className={styles.quiet}>{t("silent", [...silent].map(named).join(", "))}</p>}
-			{measured ? <Colours words={words} /> : null}
+			{bars.length === 0 ? null : <Colours lines={bars.some((window) => words.evenOf(window) !== undefined)} words={words} />}
 		</>
 	);
 }
@@ -134,7 +134,9 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 
 type WindowRowProps = { readonly window: UsageWindow; readonly name: string; readonly renews: string; readonly full: boolean; readonly words: Words };
 
-function WindowRow({ window: { left, note }, name, renews, full, words }: WindowRowProps) {
+function WindowRow({ window, name, renews, full, words }: WindowRowProps) {
+	const { left, note } = window;
+	const even = words.evenOf(window);
 	return (
 		<div className={styles.window}>
 			<span className={styles.windowName}>{name}</span>
@@ -142,11 +144,14 @@ function WindowRow({ window: { left, note }, name, renews, full, words }: Window
 				<span className={styles.instead}>{note}</span>
 			) : (
 				<>
-					<Meter.Root aria-label={name} className={styles.meter} value={left.percent}>
-						<Meter.Track>
-							<Meter.Indicator className={styles.bar} data-tone={left.tone} />
-						</Meter.Track>
-					</Meter.Root>
+					<div className={styles.meter}>
+						<Meter.Root aria-label={name} value={left.percent}>
+							<Meter.Track>
+								<Meter.Indicator className={styles.bar} data-tone={left.tone} />
+							</Meter.Track>
+						</Meter.Root>
+						{even === undefined ? null : <span aria-label={words.t("even", even)} className={styles.even} data-pc-usage-even={even} role="img" style={{ insetInlineStart: `${even}%` }} />}
+					</div>
 					<span className={styles.left} data-tone={left.tone}>
 						{words.t("left", left.percent)}
 					</span>
@@ -158,8 +163,15 @@ function WindowRow({ window: { left, note }, name, renews, full, words }: Window
 	);
 }
 
-/** What the three colours mean, once, under the list. */
-function Colours({ words: { t } }: { readonly words: Words }) {
+/** The windows of an account that get a bar. */
+function barsOf(account: AccountUsage): readonly UsageWindow[] {
+	const out = waitsFor(account);
+	if (out !== undefined && usedUpOf(account) === undefined) return [];
+	return rowsOf(account).filter((window) => window !== out && window.left !== undefined);
+}
+
+/** What the three colours mean and, when a bar has one, its line for even use: once, under the list. */
+function Colours({ lines, words: { t } }: { readonly lines: boolean; readonly words: Words }) {
 	return (
 		<p className={styles.colours}>
 			{(["over", "between", "under"] as const).map((name, at) => (
@@ -168,6 +180,12 @@ function Colours({ words: { t } }: { readonly words: Words }) {
 					{t(name)}
 				</span>
 			))}
+			{lines ? (
+				<span className={styles.evenLine}>
+					<span aria-hidden="true" className={styles.evenSample} />
+					{t("evenLine")}
+				</span>
+			) : null}
 		</p>
 	);
 }

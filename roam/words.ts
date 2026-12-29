@@ -23,6 +23,11 @@ export function useWords(latest: Latest) {
 	const windowOf = ({ name, label }: UsageWindow) => (name === "" ? label : t(name));
 	/** "3h 18m"; "" when the provider didn't say. */
 	const timeOf = ({ renewsIn }: UsageWindow) => (renewsIn === undefined ? "" : humanDuration(Math.max(0, renewsIn - past)));
+	/** What would be left now of a window used evenly: the share of its time that is left. None when its length or its end isn't known. */
+	const evenOf = ({ renewsIn, lasts }: UsageWindow) => {
+		if (renewsIn === undefined || lasts === undefined || renewsIn <= past) return undefined;
+		return Math.min(100, Math.round(((renewsIn - past) / lasts) * 100));
+	};
 	const renewsOf = (window: UsageWindow) => {
 		const time = timeOf(window);
 		return time === "" ? "" : time === "now" ? t("renewsNow") : t("renewsIn", time);
@@ -65,7 +70,7 @@ export function useWords(latest: Latest) {
 		if (found.problem !== "") return found.problem;
 		return shownOf(latest).account === undefined ? t("notReported") : "";
 	};
-	return { t, windowOf, timeOf, renewsOf, usedUp, firstLine, goneLine, missingLine };
+	return { t, windowOf, timeOf, evenOf, renewsOf, usedUp, firstLine, goneLine, missingLine };
 }
 
 export type Words = ReturnType<typeof useWords>;

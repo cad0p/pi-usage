@@ -99,6 +99,19 @@ export function windowName(w) {
   return RANK_NAMES[w.label] ?? "";
 }
 
+/** The lengths a name alone settles. A month's doesn't: it is 28 to 31 days. */
+const NAMED_SECONDS = { "5h": 18_000, day: 86_400, week: 604_800 };
+
+/**
+ * How long a window lasts, in seconds: as its provider says, else by its name; null when neither tells.
+ *
+ * @param {{ label: string, windowSeconds?: number | null }} w
+ * @returns {number | null}
+ */
+export function windowLength(w) {
+  return w.windowSeconds && w.windowSeconds > 0 ? w.windowSeconds : (NAMED_SECONDS[windowName(w)] ?? null);
+}
+
 /**
  * The window of which much will be LOST if nobody uses it: a week or a month in its last quarter with a quarter or more
  * left. A shorter one comes back all day long, so nothing is lost there. Neither is money: a key pays for what it uses,
