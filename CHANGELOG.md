@@ -2,10 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
-## [calver-released]
+## [0.12.0] - 2026-12-29
 
 <!-- USER-EDITABLE SECTION START -->
-<!-- Add your curated release notes here. -->
+**New: it's also a Pi Roam plugin.** `pi-roam plugin install npm:@cad0p/pi-usage` shows the plan limits and resets of this machine's accounts in the side panel and with `/usage`.
+
+**New providers, by themselves when their key or sign-in is there:**
+
+- **Mistral:** the monthly budgets and the plan, for the key pi already has. That means two requests to `api.mistral.ai` when the numbers are refreshed. A key that isn't allowed to see usage shows the plan and says so.
+- **Devin:** the daily and weekly share, read from pi-devin's own file. Nothing is sent to Devin.
+
+**What you must know if you come from 0.11.6:**
+
+- **The first account is `#1` everywhere.** In `piquota --json`, `piquota stats --json` totals and the Omarchy records its name was an empty text before. A script that looks for the empty name must look for `#1`. Your saved history is read as before.
+- **An API key beside a Claude or Codex sign-in is no longer an error.** `anthropic-1-api` and `openai-codex-1-api` come with `ok: true`, no windows and a note, because a pay-as-you-go key has no limits to show.
+- **`piquota` in a pipe has no colours**, nor with `NO_COLOR` set. `--no-color` works as before.
+- **The first run counts this machine's token history once more**, so it's slower.
+
+Also new: the Omarchy bar plugin installs from GitHub with `omarchy plugin add https://github.com/cad0p/pi-usage --enable`. If you have the linked one, remove it first: both use the same name.
 <!-- USER-EDITABLE SECTION END -->
 
 ### 🚀 Features
