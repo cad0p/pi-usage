@@ -236,17 +236,17 @@ async function fetchPage(url, options) {
  * no listing route (`/workspace` answers 404 even authenticated), so the id is
  * observed rather than requested. Order:
  *   1. the cached id;
- *   2. Firefox history, because the OAuth flow lands on `/workspace/<id>`;
+ *   2. Firefox history, because the OAuth flow lands on `/workspace/<id>`; not with `allowBrowser: false`;
  *   3. any id referenced by the authenticated console page.
  *
- * @param {{ cookie: string, fetchFn?: typeof fetch, timeoutMs?: number, home?: string, env?: Record<string, string | undefined>, history?: { ids: string[], profile: string | null } }} options
+ * @param {{ cookie: string, fetchFn?: typeof fetch, timeoutMs?: number, home?: string, env?: Record<string, string | undefined>, allowBrowser?: boolean, history?: { ids: string[], profile: string | null } }} options
  * @returns {Promise<{ workspaceId: string | null, origin?: string, error?: string }>}
  */
 export async function discoverWorkspaceId(options) {
   const known = resolveWorkspaceIdFromConfig(options);
   if (known) return { workspaceId: known, origin: "config" };
 
-  const history = options.history ?? findRecentWorkspaceIds(options);
+  const history = options.history ?? (options.allowBrowser === false ? { ids: [], profile: null } : findRecentWorkspaceIds(options));
   if (history.ids.length > 0) {
     const paths = configPaths(options);
     writeSecretFile(paths.workspacePath, history.ids[0]);

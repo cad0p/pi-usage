@@ -31,4 +31,7 @@ jobs:
       # Zero runtime and dev dependencies: there is nothing to install.
       - run: npm test
       - name: Package contents
-        run: npm pack --dry-run --json | node -e 'const f=JSON.parse(require("fs").readFileSync(0,"utf8"))[0].files.map(x=>x.path); for (const need of ["bin/piquota.js","extensions/quota-panel.ts","omarchy/cad0p.pi-usage/manifest.json","omarchy/cad0p.pi-usage/Panel.qml","omarchy/cad0p.pi-usage/UsageLogic.js","README.md","LICENSE"]) if (!f.includes(need)) { console.error("missing from tarball:", need); process.exit(1); }'
+        # The scripts run first: what they print would end up in the JSON.
+        run: |
+          npm run prepack
+          npm pack --dry-run --json --ignore-scripts | node -e 'const f=JSON.parse(require("fs").readFileSync(0,"utf8"))[0].files.map(x=>x.path); for (const need of ["bin/piquota.js","extensions/quota-panel.ts","omarchy/cad0p.pi-usage/manifest.json","omarchy/cad0p.pi-usage/Panel.qml","omarchy/cad0p.pi-usage/UsageLogic.js","README.md","LICENSE","dist/pc/usage/plugin.json","dist/pc/usage/package.json","dist/pc/usage/ask.mjs","src/plain-usage.js"]) if (!f.includes(need)) { console.error("missing from tarball:", need); process.exit(1); }'

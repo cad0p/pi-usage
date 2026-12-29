@@ -64,7 +64,10 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 	};
 }
 
-export async function answerOf(relayed: unknown, copy: Copy = {}): Promise<UsageAnswer> {
-	const rows = await rowsFromRelay(relayed);
+export function answerOfRows(rows: Row[], copy: Copy = {}): UsageAnswer {
 	return { accounts: rows.map((row) => drawn(row, copy)), problem: rows.length === 0 ? NO_ACCOUNT_LINE : "" };
+}
+
+export async function answerOf(relayed: unknown, copy: Copy = {}): Promise<UsageAnswer> {
+	return answerOfRows(await rowsFromRelay(relayed), copy);
 }
