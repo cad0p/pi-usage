@@ -16,14 +16,17 @@
 import { DatabaseSync } from "node:sqlite";
 import { personOfInput, type AnswerData } from "./history-answers.ts";
 
-/** One store's answers, and the newest entry id that was read out of it. */
-export type StoreRead = { readonly answers: readonly AnswerData[]; readonly upTo: number; readonly who: string };
+/** Some of one store's answers, the newest entry id that was read out of it, and whether entries after it are left. */
+export type StoreRead = { readonly answers: readonly AnswerData[]; readonly upTo: number; readonly who: string; readonly more: boolean };
 
 /** The entries table of a Durable store, as its schema names it. */
 const ENTRIES = "pi.harness.durable:entries";
 
-/** How long a locked store is waited for, in milliseconds: a chat that is writing is not made to wait for this. */
-const BUSY_MS = 800;
+/** How long a locked store is waited for, in milliseconds: the wait holds up the whole server, and a later pass tries again. */
+const BUSY_MS = 50;
+
+/** The most entries one read takes: the read is synchronous, so a chat with years of entries is read in pieces. */
+const ENTRIES_MAX = 500;
 
 /**
  * NOTHING HERE WAKES A CHAT. This file opens the store's SQLite file and reads rows: no conversation view, no worker, no
@@ -79,7 +82,7 @@ function rowOf(record: Record, conversation: string, entry: number, person: stri
 }
 
 /**
- * Reads one session's store: every answer in it, in entry order, each under the person whose input it answered, and the
+ * Reads one session's store: the answers of its next ENTRIES_MAX entries, in entry order, each under the person whose input it answered, and the
  * newest entry id seen (the mark a later pass starts after). `undefined` when the store is locked or unreadable now, so
  * a pass over a chat that is working leaves it alone and tries next time.
  */
@@ -93,7 +96,7 @@ export function readStore(file: string, from: { readonly after?: number; readonl
 		db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
 		// Only what is newer than the mark: an indexed range by entry id, so a chat with thousands of answers is paid for once.
 		const rows = db
-			.prepare(`SELECT id, conversation_id, record FROM "${ENTRIES}" WHERE id > ? ORDER BY id ASC`)
+			.prepare(`SELECT id, conversation_id, record FROM "${ENTRIES}" WHERE id > ? ORDER BY id ASC LIMIT ${ENTRIES_MAX}`)
 			.all(after) as unknown as Row[];
 		const answers: AnswerData[] = [];
 		// WHO: the person whose input this answer answered. The chat's last input before this range is outside it, so a pass
@@ -115,7 +118,7 @@ export function readStore(file: string, from: { readonly after?: number; readonl
 			const one = rowOf(record, String(row.conversation_id), Number(row.id), who);
 			if (one !== undefined) answers.push(one);
 		}
-		return { answers, upTo, who };
+		return { answers, upTo, who, more: rows.length === ENTRIES_MAX };
 	} catch {
 		return undefined;
 	} finally {
