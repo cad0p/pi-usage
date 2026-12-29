@@ -285,3 +285,107 @@ section:has(> .section) {
 		font-variant-numeric: tabular-nums;
 	}
 }
+
+/* The sheet's two views: the accounts as they stand now, and the history of what was spent. The pi CLI's own two. */
+.views,
+.choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	padding-block-start: var(--semantic-dimension-space-padding-tiny);
+}
+
+.choices {
+	padding-inline: 0;
+}
+
+/* The history: the window's buttons, what each model spent, a day or a month at a time. */
+.history {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-large);
+	/* NO CUT OF ITS OWN: the sheet's own frame scrolls (measured at 390: this box capped at 590 while the frame had 780,
+	   so the days below the cut were reachable only by a scroll nothing hinted at, and the days drawn did not add up to
+	   the total above them). Every day is in the flow here, and the frame scrolls as it does for the accounts. */
+	overscroll-behavior: contain;
+}
+
+.bucket {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.bucketHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	padding-block-end: var(--semantic-dimension-space-padding-tiny);
+}
+
+.bucketName {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	color: var(--semantic-color-text-primary);
+}
+
+.historyRow {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.historyModel {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.historyProvider {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Tokens and chats: a row's numbers, right-aligned so a column of them reads down. Never broken inside ("21 chats"
+   is one thing): a long model name shortens instead. */
+.historyRow .foldEnd {
+	flex: none;
+	white-space: nowrap;
+	text-align: end;
+}
+
+.historyRow .historyModel {
+	flex: 1;
+}
+
+.historyCost {
+	flex: none;
+	inline-size: 5.5em;
+	text-align: end;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (width < 48rem) {
+	.history {
+		/* ONE LEFT EDGE at every width: the Now/History row above keeps its large inline padding, so this box must keep the
+		   same one or the window's buttons stand 4 px left of it (measured at 390: 24 against 28). Only the block padding
+		   is smaller on a phone. */
+		padding-block: var(--semantic-dimension-space-padding-medium);
+		padding-inline: var(--semantic-dimension-space-padding-large);
+	}
+
+	.historyCost {
+		inline-size: 4.5em;
+	}
+}
