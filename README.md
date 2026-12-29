@@ -27,6 +27,7 @@ shuvquota, and it never writes to a credential file.
 | Terminal | `piquota` · `piquota --json` · `piquota --status` · `piquota --compact` |
 | Pi TUI | `/usage` |
 | External / `rp-host` / automation | `piquota --json` (structured JSON feed with `primaryWindowId` and countdowns) |
+| Pi Roam | a line in the side panel that opens to every account, and **Usage** in the command menu ([install](#install-the-pi-roam-plugin-from-npm)) |
 | Omarchy Bar Panel | `piquota omarchy` (or systemd user timer via `--omarchy-timer`) |
 | piercloud slice (bb + pi-durable) | `durable/` + `bb/` + `pc.json`, released as `pi-usage-<version>.tar.gz` on the `pc-v<version>` release: bb's own Provider usage card and an agent tool, fed by the slice's model relay, never by a key ([docs/PC.md](docs/PC.md)) |
 | piercloud slice (Pi Roam) | `roam/`, released beside it as `pi-usage-<version>-roam.tar.gz`: `/usage` for every account of the slice, asked at its provider through the slice's secret gate or, for an account that is still on the model relay, read from the relay, and a line in the side panel with the open chat's account that opens to all of them |
@@ -194,6 +195,18 @@ If you live inside Pi and use Omarchy, the extension publishes each
 provider's record in-process as soon as that family finishes, then prunes stale
 records once the complete refresh settles. Choose `install.sh` when you want the
 CLI in a terminal, or background sync while Pi is not running.
+
+### Install the Pi Roam plugin from npm
+
+```bash
+pi-roam plugin install npm:@cad0p/pi-usage
+```
+
+It shows the accounts that are signed in with the pi CLI or Claude Code on the
+machine Pi Roam runs on. An account signed in only inside Pi Roam doesn't show:
+Pi Roam gives its keys to no plugin. Only the owner of that Pi Roam sees the numbers;
+keys, tokens and e-mail addresses never reach the page. Claude is asked every five minutes at
+most, the others every minute, and the browser's cookies are never read.
 
 ### Manual Install / Development
 
@@ -878,6 +891,7 @@ src/model.js                   window normalization, percent and reset parsing
 src/render/{theme,panel}.js    colors, thresholds, rings, bars, boxed panel
 src/cache.js                   report cache at ~/.cache/pi-quota/usage.json
 src/overlay-keys.js            raw key decoding for /usage: legacy and kitty keyboard encodings
+src/plain-usage.js             the accounts of this machine as rows for Pi Roam (roam/plain)
 src/omarchy/record.js          pure mapping from the report to Omarchy usage records
 src/omarchy/publish.js         atomic writer for pi-*.json, and stale-record cleanup
 src/refresh.js                 per-family refresh clocks, and the merge back into one report
@@ -912,7 +926,7 @@ extensions/quota-panel.ts      Pi TUI line and /usage
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # 536 tests, fake tokens only, no network
+node --test tests/*.test.mjs     # 540 tests, fake tokens only, no network
 ```
 
 Modules covered: `auth.json` parsing and de-duplication, the Claude Code store

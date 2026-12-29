@@ -13,6 +13,8 @@ The home page's **Usage** card never draws a heading with nothing under it: ever
 
 `bb/lib/` is a byte copy of the modules the bb half reaches (bb installs a path plugin by copying its directory, so it cannot import `../src`). `npm run pc:vendor` refreshes it and `npm run pc:check` fails on drift; the release archive is built by `scripts/pack-pc.sh`, which runs the check first.
 
+Pi Roam from npm isn't a piercloud: `scripts/pack-roam.sh --folder` packs `roam/` for it with the files of `roam/plain/` in place of the same ones here, and with the CLI's engine, which reads the machine's own credentials. That engine is in none of the archives' `bb/lib` and `roam/lib`, so neither half can fall back to it.
+
 ## Release
 
 Every calver release `v<version>` gets a sibling release `pc-v<version>` at the same commit carrying `pi-usage-<version>-pc.tar.gz` and its `.sha256`. The archive is reproducible from the tag, and pc-tenant pins its exact sha256 and checks it before it unpacks anything. There is no signature and no release key (Pier, 2026-12-15: "A GitHub secret should not be required for any of this"). The manifest is `pc.json`.

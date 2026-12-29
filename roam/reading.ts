@@ -12,7 +12,6 @@ import { existsSync } from "node:fs";
 import { answerOf } from "./answer.ts";
 import type { UsageAnswer } from "./contract.ts";
 import { gateAccounts } from "./gate.ts";
-import { readLocal } from "./local.ts";
 import { gateUsage } from "./lib/src/pc/gate-usage.js";
 import { readRelay } from "./lib/src/pc/relay-read.js";
 import { lastKept, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
@@ -24,20 +23,7 @@ const USAGE_PATH = "/.pc-model-relay/usage";
 const withGate = gateUsage();
 const withLast = lastKept();
 
-/** Whether this is a plain Pi Roam (nothing of piercloud around it): no gate layout, no relay socket, no seam. */
-function plain(): boolean {
-	if (process.env.PC_USAGE_PI_DIR || process.env.PC_USAGE_RELAY_SOCKET || relayOff()) return false;
-	try {
-		// A piercloud always has /etc/pi (or /etc/pc) even when one of its gate files is missing: a missing file is
-		// the gate's silence (switch.ts), never a reason to read the person's own credentials.
-		return !existsSync("/etc/pi") && !existsSync("/etc/pc") && !existsSync(SOCKET);
-	} catch {
-		return true;
-	}
-}
-
 export async function read({ fresh }: { readonly fresh: boolean }): Promise<UsageAnswer> {
-	if (plain()) return await readLocal({ fresh });
 	// THE SWITCH IS READ FIRST, and nothing below it runs while the file is there: no relay is asked, so no relay's silence
 	// can be printed. The three states this page can be in are the gate's, and each has its own sentence.
 	if (relayOff()) {

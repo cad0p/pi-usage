@@ -20,6 +20,7 @@ import { useCallback, useEffect } from "react";
 import { Account, sentenceOf } from "./accounts.tsx";
 import { Usage } from "./contract.ts";
 import { ChatAccount } from "./chat.tsx";
+import { NOT_YOURS, SLASH } from "./host.ts";
 import { publish, shownOf, useLatest } from "./latest.ts";
 import { messages, usagePlugin } from "./plugin.ts";
 import { UsageSection } from "./section.tsx";
@@ -96,7 +97,7 @@ function Accounts({ read, pending, error }: Reading) {
 	const { allowed, found, chat } = latest;
 	const mine = shownOf(latest).account;
 	useEffect(() => read(false), [read]);
-	if (!allowed) return <p className={styles.quiet}>Only the owner of this piercloud can see the usage.</p>;
+	if (!allowed) return <p className={styles.quiet}>{NOT_YOURS}</p>;
 	return (
 		<div className={styles.accounts} data-pc-usage="">
 			{error === undefined ? null : <p className={styles.bad}>{error}</p>}
@@ -131,6 +132,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, UsageHold);
 	self.contribute(CodingRailSections, [{ slot: "body", part: usagePlugin.id("section"), order: 90, component: UsageSection }]);
 	composerPart(self, { slot: "below", part: usagePlugin.id("chat-account"), component: ChatAccount });
+	if (!SLASH) return;
 	composerPart(self, {
 		slot: "suggestions",
 		part: usagePlugin.id("command"),

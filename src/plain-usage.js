@@ -1,68 +1,88 @@
-// The local half for a plain Pi Roam or bb (nothing of piercloud around it): turns pi-usage's own
-// quota report (the CLI's collectQuota, src/engine.js) into the same rows the relay answers with,
-// so the page, the side panel and bb draw both from the same code. No provider is asked here: the
-// engine does that, with the credentials the CLI already owns, read-only.
+// Usage for an app that runs beside the pi CLI on a person's own machine (Pi Roam from npm): the engine's own report, on
+// the credentials the CLI already has, as the rows src/pc/relay-usage.js makes of a relay's answer, so the page draws
+// both with the same code. A row carries the account's e-mail address: roam/answer.ts leaves it out of what it sends.
+import { collectQuota, enabledFamilies, FAMILIES } from "./engine.js";
+import { DEFAULT_FAMILY_TTL_SEC, resolveFamilyTtls } from "./refresh.js";
+import { isTransientError, mergeSticky } from "./sticky.js";
 
-/** The account words in a slot: null is account 1; "2" is 2; "2-work" is 2 named work. */
-export function parseSlot(slot) {
-  if (typeof slot !== "string" || slot === "") return { number: 1, nickname: "" };
-  const match = /^(\d+)(?:-(.+))?$/.exec(slot);
-  if (match === null) return { number: 1, nickname: slot };
-  return { number: Number(match[1]), nickname: match[2] ?? "" };
-}
-
-const idOf = (family, slot) => (slot === null || slot === undefined || slot === "" ? family : family + "-" + slot);
+/** A person's Refresh asks again after this long, as in pc/gate-usage.js. */
+const FORCED_MS = 15_000;
+const CALL_MS = 10_000;
 
 /**
- * One relay-shaped usage row for one QuotaResult, with the shared-budget shares the engine merged.
+ * Reads the accounts signed in on this machine: one row each, in the CLI's order. Each provider is asked on the CLI's
+ * own clock (Claude every five minutes, the others every minute), and one that fails for a moment keeps its last numbers.
+ * A Refresh doesn't end the pause of a provider that was asked too often (the engine's backoff, which the CLI shares),
+ * and the browser's cookies are never read.
  *
- * @param {Record<string, any>} quota
- * @param {number} several how many accounts the family has in this report
+ * @param {{ collect?: typeof collectQuota, now?: () => number, env?: Record<string, string | undefined> }} [options]
  */
-function rowOf(quota, several) {
-  const { number, nickname } = parseSlot(quota.slot);
-  const id = idOf(quota.family, quota.slot);
-  const row = {
-    id,
-    provider: quota.family,
-    slot: quota.family,
-    number,
-    nickname,
-    label: quota.label || quota.family,
-    kind: quota.windows?.length ? "subscription" : quota.sourceKind === "claude-code" ? "subscription" : "key",
-    account: typeof quota.account === "string" ? quota.account : "",
-    reason: "",
-    fetchedAt: quota.updatedAt ?? null,
-    calls: 0,
-    callsBy: {},
-    lastStatus: 0,
-    quota,
-    shares: [],
-  };
-  const slots = Array.isArray(quota.sharedSlots) && quota.sharedSlots.length > 1 ? quota.sharedSlots : [quota.slot ?? null];
-  row.shares = slots.map((slot) => {
-    const words = parseSlot(slot);
-    return { id: idOf(quota.family, slot), provider: quota.family, number: words.number, nickname: words.nickname, label: row.label };
-  });
-  const names = several ? row.shares.map((one) => one.nickname || String(one.number)) : [nickname].filter((one) => one !== "");
-  row.title = [row.label, ...names].join(" · ");
-  return row;
-}
+export function localUsage({ collect = collectQuota, now = Date.now, env = process.env } = {}) {
+  const ttls = resolveFamilyTtls();
+  /** @type {Map<string, { at: number, results: import("./model.js").QuotaResult[], kept: boolean }>} */
+  const last = new Map();
+  /** @type {Promise<void> | undefined} */
+  let running;
 
-/**
- * The rows a plain Pi Roam or bb draws from the engine's report: connected accounts only, family order.
- *
- * @param {{ providers?: Array<Record<string, any>> } | null | undefined} report
- */
-export function plainRows(report) {
-  const results = (report?.providers ?? []).filter((quota) => quota && quota.notConfigured !== true);
-  const counts = new Map();
-  for (const quota of results) {
-    const accounts = Array.isArray(quota.sharedSlots) && quota.sharedSlots.length > 1 ? quota.sharedSlots.length : 1;
-    counts.set(quota.family, (counts.get(quota.family) ?? 0) + accounts);
+  /** @param {boolean} fresh */
+  async function refresh(fresh) {
+    const at = now();
+    const due = enabledFamilies({ env }).filter((family) => {
+      const ttl = (ttls[family] ?? DEFAULT_FAMILY_TTL_SEC) * 1000;
+      return at - (last.get(family)?.at ?? -Infinity) >= (fresh ? FORCED_MS : ttl);
+    });
+    if (due.length === 0) return;
+    const next = await collect({ families: due, env, now: at, timeoutMs: CALL_MS, allowBrowser: false });
+    const previous = { byFamily: Object.fromEntries([...last].map(([family, { results }]) => [family, results])) };
+    const { report, reused } = mergeSticky(/** @type {any} */ (previous), next, { now: at });
+    for (const family of due) last.set(family, { at, results: report.byFamily[family] ?? [], kept: reused.includes(family) });
   }
-  return results.map((quota) => rowOf(quota, (counts.get(quota.family) ?? 0) > 1));
+
+  return async function read(fresh = false) {
+    // One read at a time: whoever asks meanwhile gets the same numbers.
+    running ??= refresh(fresh).finally(() => {
+      running = undefined;
+    });
+    await running;
+    return FAMILIES.flatMap((family) => {
+      const { results = [], kept = false } = last.get(family) ?? {};
+      return rowsOf(results, kept, now());
+    });
+  };
 }
 
-/** The sentence a plain Pi Roam shows over an empty list. */
-export const PLAIN_NO_ACCOUNT = "No account is connected yet. Sign in with Pi, or with Claude Code, and it shows here.";
+/** Which account a slot is: none is the first, "2" the second, "2-work" the second with a name, "work" a name alone. */
+function parseSlot(slot) {
+  const match = /^(\d+)(?:-(.+))?$/.exec(slot || "1");
+  return match === null ? { number: 1, nickname: slot } : { number: Number(match[1]), nickname: match[2] ?? "" };
+}
+
+const idOf = (family, slot) => (slot ? `${family}-${slot}` : family);
+const slotsOf = ({ slot, sharedSlots }) => (sharedSlots?.length > 1 ? sharedSlots : [slot ?? null]);
+
+/** The rows of one provider; `kept` when these are its last numbers, not new ones. */
+function rowsOf(results, kept, now) {
+  const accounts = results.filter(({ notConfigured }) => !notConfigured);
+  const several = accounts.flatMap(slotsOf).length > 1;
+  return accounts.map((quota) => {
+    const { family, label } = quota;
+    const shares = slotsOf(quota).map((slot) => ({ id: idOf(family, slot), provider: family, label, ...parseSlot(slot) }));
+    const names = shares.map(({ number, nickname }) => nickname || (several ? String(number) : "")).filter((name) => name !== "");
+    // A window that began again since the last numbers has other ones now.
+    const windows = kept ? quota.windows.filter(({ resetsAt }) => !(Date.parse(resetsAt ?? "") <= now)) : quota.windows;
+    const silent = kept ? windows.length === 0 : isTransientError(quota.error);
+    return {
+      id: idOf(family, quota.slot),
+      provider: family,
+      label,
+      ...parseSlot(quota.slot),
+      title: [label, ...names].join(" · "),
+      kind: quota.sourceKind === "claude-code" || windows.length > 0 ? "subscription" : "key",
+      account: quota.account,
+      reason: kept || silent ? "unanswered" : "",
+      fetchedAt: quota.updatedAt,
+      quota: silent ? null : { ...quota, windows },
+      shares,
+    };
+  });
+}
