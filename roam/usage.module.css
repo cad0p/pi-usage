@@ -91,6 +91,14 @@
 	white-space: nowrap;
 }
 
+.usedUp {
+	grid-column: 1 / -1;
+	margin: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-negative);
+}
+
 .instead {
 	grid-column: 2 / 4;
 }
@@ -189,10 +197,6 @@
 .dot[data-tone="danger"],
 .bar[data-tone="danger"] {
 	--tone: var(--semantic-color-border-negative);
-}
-
-.bar[data-tone="off"] {
-	--tone: var(--semantic-color-icon-secondary);
 }
 
 .bar {
@@ -295,7 +299,10 @@ section:has(> .section) {
 
 .foldMore {
 	flex-basis: 100%;
-	white-space: normal;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font: var(--semantic-typography-ui-tertiary);
 	font-variant-numeric: tabular-nums;
 }

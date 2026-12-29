@@ -3,7 +3,7 @@
 // the idea, none of its code). Numbers and colours are the pi CLI's: percent left, bars that empty, green, yellow and red.
 import { Meter } from "@earendil-works/elanor-react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, type Latest, shownOf } from "./latest.ts";
+import { firstOf, type Latest, rowsOf, shownOf, usedUpOf } from "./latest.ts";
 import styles from "./usage.module.css";
 import type { Words } from "./words.ts";
 
@@ -81,11 +81,11 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 type AccountProps = Marks & { readonly account: AccountUsage; readonly name: string; readonly full: boolean };
 
 function Account({ account, name, full, here, first, words }: AccountProps) {
-	const { t, windowOf, renewsOf } = words;
-	const { windows, note, stale, bad, key } = account;
+	const { t, windowOf, renewsOf, usedUp } = words;
+	const { note, stale, bad, key } = account;
+	const windows = rowsOf(account);
+	const out = usedUpOf(account);
 	const none = windows.length === 0;
-	// With its week used up, what is left of its 5 hours can't be used: that bar is grey.
-	const off = (window: UsageWindow) => window.name !== "" && windows.some((other) => other !== window && other.name !== "" && other.left?.percent === 0);
 	const said = key || (note === "" && !none) ? "" : stale !== "" || none || full ? note : "";
 	return (
 		<section aria-label={account.title} className={styles.account} data-pc-usage-account={account.id}>
@@ -93,19 +93,25 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 				<span className={styles.name}>{full && account.plan !== "" ? `${name} · ${account.plan}` : name}</span>
 				{account === here ? <span className={styles.tag}>{t("thisChat")}</span> : null}
 				{account === first ? <span className={`${styles.tag} ${styles.first}`}>{t("useFirst")}</span> : null}
-				<span className={styles.end}>{key ? t("apiKey") : none ? t("noNumbers") : windows.some(({ renewsIn }) => renewsIn !== undefined) ? t("renews") : ""}</span>
+				<span className={styles.end}>{key ? t("apiKey") : none ? t("noNumbers") : windows.some((window) => window !== out && window.renewsIn !== undefined) ? t("renews") : ""}</span>
 			</h4>
-			{windows.map((window) => (
-				<WindowRow full={full} off={off(window)} key={window.id} name={windowOf(window)} renews={renewsOf(window)} window={window} words={words} />
-			))}
+			{windows.map((window) =>
+				window === out ? (
+					<p className={styles.usedUp} key={window.id}>
+						{usedUp(window)}
+					</p>
+				) : (
+					<WindowRow full={full} key={window.id} name={windowOf(window)} renews={renewsOf(window)} window={window} words={words} />
+				),
+			)}
 			{said === "" ? null : <p className={bad ? styles.bad : styles.quiet}>{said}</p>}
 		</section>
 	);
 }
 
-type WindowRowProps = { readonly window: UsageWindow; readonly name: string; readonly renews: string; readonly full: boolean; readonly off: boolean; readonly words: Words };
+type WindowRowProps = { readonly window: UsageWindow; readonly name: string; readonly renews: string; readonly full: boolean; readonly words: Words };
 
-function WindowRow({ window: { left, note }, name, renews, full, off, words }: WindowRowProps) {
+function WindowRow({ window: { left, note }, name, renews, full, words }: WindowRowProps) {
 	return (
 		<div className={styles.window}>
 			<span className={styles.windowName}>{name}</span>
@@ -115,7 +121,7 @@ function WindowRow({ window: { left, note }, name, renews, full, off, words }: W
 				<>
 					<Meter.Root aria-label={name} className={styles.meter} value={left.percent}>
 						<Meter.Track>
-							<Meter.Indicator className={styles.bar} data-tone={off ? "off" : left.tone} />
+							<Meter.Indicator className={styles.bar} data-tone={left.tone} />
 						</Meter.Track>
 					</Meter.Root>
 					<span className={styles.left} data-tone={left.tone}>
