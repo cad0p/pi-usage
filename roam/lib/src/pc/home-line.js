@@ -26,7 +26,7 @@
 // @get-bb/plugin-sdk/app) and cannot be imported by a test; this one is plain
 // and tests/home-line.test.mjs runs the live bodies through it. bb/home-line.js
 // and the Pi Roam page (roam/) read these same sentences.
-import { humanReset, windowRank } from "../model.js";
+import { humanReset } from "../model.js";
 
 /** Drawn before the first answer: the card is never blank, not even at first paint. */
 export const WAITING_LINE = "Reading your model usage…";
@@ -85,9 +85,6 @@ export function tightest(quota) {
   return windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
 }
 
-/** How long a window of each rank (model.js, windowRank) lasts when its provider doesn't say: 5 hours, day, week, month. */
-const RANK_SECONDS = [18_000, 86_400, 604_800, 2_592_000];
-
 /** What a window is called, by its length; "" for one whose provider gives it a name of its own. */
 const RANK_NAMES = { "5h window": "5h", "Daily window": "day", "Weekly window": "week", "Monthly window": "month" };
 
@@ -110,31 +107,6 @@ const NAMED_SECONDS = { "5h": 18_000, day: 86_400, week: 604_800 };
  */
 export function windowLength(w) {
   return w.windowSeconds && w.windowSeconds > 0 ? w.windowSeconds : (NAMED_SECONDS[windowName(w)] ?? null);
-}
-
-/**
- * The window of which much will be LOST if nobody uses it: a week or a month in its last quarter with a quarter or more
- * left. A shorter one comes back all day long, so nothing is lost there. Neither is money: a key pays for what it uses,
- * and an unspent budget stays with its owner (`money`, providers/mistral.js). Nor what can't be used in time, because
- * another window of the account is empty until later.
- *
- * @param {{ kind?: string }} usage
- * @param {{ windows?: Array<Record<string, any>> } | null | undefined} quota
- * @param {number} [now]
- * @returns {Record<string, any> | null}
- */
-export function lostSoon(usage, quota, now = Date.now()) {
-  if (usage?.kind === "key") return null;
-  const windows = quota?.windows ?? [];
-  const endOf = (w) => Date.parse(w.resetsAt ?? "");
-  const found = windows.filter((w) => {
-    const rank = windowRank(/** @type {any} */ (w));
-    const left = (endOf(w) - now) / 1000;
-    if (w.money || (rank !== 2 && rank !== 3) || typeof w.remainingPercent !== "number" || !(left > 0)) return false;
-    if (w.remainingPercent < 25 || left > (w.windowSeconds ?? RANK_SECONDS[rank]) / 4) return false;
-    return !windows.some((other) => other !== w && other.remainingPercent === 0 && !(endOf(other) < endOf(w)));
-  });
-  return found.sort((a, b) => endOf(a) - endOf(b))[0] ?? null;
 }
 
 /**

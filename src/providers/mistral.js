@@ -145,7 +145,7 @@ function toWindows(budgets, now, payg) {
         note: notes.length > 0 ? notes.join(" · ") : null,
         now,
       }),
-      // A budget, not a plan's allowance: what isn't spent isn't lost (home-line.js, lostSoon).
+      // A budget, not a plan's allowance: what isn't spent isn't lost (roam/answer.ts, lapses).
       money: true,
     });
   }

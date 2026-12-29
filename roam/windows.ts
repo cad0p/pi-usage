@@ -25,3 +25,41 @@ export function waitsFor(account: AccountUsage): UsageWindow | undefined {
 	if (out !== undefined || windows.length === 0 || windows.some(({ left }) => left?.percent !== 0)) return out;
 	return [...windows].sort((a, b) => (a.renewsIn ?? Infinity) - (b.renewsIn ?? Infinity))[0];
 }
+
+/**
+ * What would be left now, in percent, of a window used evenly: the share of its time that is left. None when its length or
+ * its end isn't known. The line on a bar and the account to use first both come from here, so they can't disagree.
+ *
+ * @param past seconds since the answer came
+ */
+export function evenOf({ renewsIn, lasts }: UsageWindow, past: number): number | undefined {
+	if (renewsIn === undefined || lasts === undefined || renewsIn <= past) return undefined;
+	return Math.min(100, Math.round(((renewsIn - past) / lasts) * 100));
+}
+
+/** So many percent more left than with even use, and an account is named to be used first. */
+const SPARE = 25;
+
+export type First = { readonly account: AccountUsage; readonly window: UsageWindow };
+
+/**
+ * The account to use first: of all weeks and months, the one with the most left over what even use would leave. Not one
+ * that can't be used in time, because another window of the account is empty until this one's end or longer.
+ */
+export function firstOf(accounts: readonly AccountUsage[], past: number): First | undefined {
+	let first: First | undefined;
+	let most = SPARE;
+	for (const account of accounts) {
+		for (const window of account.windows) {
+			const even = evenOf(window, past);
+			if (!window.lapses || window.left === undefined || even === undefined) continue;
+			const spare = window.left.percent - even;
+			if (spare < most || (first !== undefined && spare === most)) continue;
+			const { renewsIn = 0 } = window;
+			if (account.windows.some((other) => other !== window && other.left?.percent === 0 && (other.renewsIn ?? Infinity) >= renewsIn)) continue;
+			most = spare;
+			first = { account, window };
+		}
+	}
+	return first;
+}

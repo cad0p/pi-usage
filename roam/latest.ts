@@ -1,7 +1,7 @@
 // The one reading every place on the page draws from: the side panel's line and its list, and the sheet. usage-hold (web.tsx) keeps it
 // fresh while the page shows.
 import { useSyncExternalStore } from "react";
-import type { AccountUsage, UsageAnswer, UsageWindow } from "./contract.ts";
+import type { AccountUsage, UsageAnswer } from "./contract.ts";
 
 export type Latest = {
 	/** Owners only: for anyone else no place draws anything. */
@@ -55,10 +55,4 @@ export function shownOf({ found, chat }: Latest): Shown {
 	const top = (account?.chats.find(({ model }) => model === chat) ?? account)?.top;
 	const room = accounts.filter((one) => one !== account && hasRoom(one));
 	return { account, top, others: top?.tone === "danger" ? room : [] };
-}
-
-/** The account to use first: much of its week or month is left, and that window ends before any other such one. */
-export function firstOf({ found }: Latest): { readonly account: AccountUsage; readonly window: UsageWindow } | undefined {
-	const lost = (found?.accounts ?? []).flatMap((account) => account.windows.filter(({ id }) => id === account.lost).map((window) => ({ account, window })));
-	return lost.sort((a, b) => (a.window.renewsIn ?? 0) - (b.window.renewsIn ?? 0))[0];
 }

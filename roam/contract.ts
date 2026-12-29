@@ -20,6 +20,8 @@ const Window = obj({
 	renewsIn: opt(int({ min: 0 })),
 	/** Seconds from one renewal to the next; absent when nobody knows. */
 	lasts: opt(int({ min: 1 })),
+	/** A plan's week or month: what isn't used by its end is lost. Not money, and not hours or a day, which come back all the time. */
+	lapses: bool(),
 	note: str(),
 });
 
@@ -41,8 +43,6 @@ const Account = obj({
 	 */
 	chats: arr(obj({ model: str(), top: opt(Top) })),
 	windows: arr(Window),
-	/** The window of which much is lost soon if nobody uses it (lib/src/pc/home-line.js, lostSoon). */
-	lost: opt(str()),
 	/** An API key: paid by use, so it has no windows, and that is no fault. */
 	key: bool(),
 	/** Absent when the account reports no percentage. */

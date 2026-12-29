@@ -2,10 +2,10 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, hasRoom, type Latest, shownOf } from "./latest.ts";
+import { hasRoom, type Latest, shownOf } from "./latest.ts";
 import { humanDuration } from "./lib/src/model.js";
 import { messages } from "./plugin.ts";
-import { usedUpOf } from "./windows.ts";
+import { evenOf, firstOf, usedUpOf } from "./windows.ts";
 
 /** This device's clock, a minute at a time, so "in 48m" counts down between two reads. Nothing is asked. */
 function useMinute(): number {
@@ -23,21 +23,16 @@ export function useWords(latest: Latest) {
 	const windowOf = ({ name, label }: UsageWindow) => (name === "" ? label : t(name));
 	/** "3h 18m"; "" when the provider didn't say. */
 	const timeOf = ({ renewsIn }: UsageWindow) => (renewsIn === undefined ? "" : humanDuration(Math.max(0, renewsIn - past)));
-	/** What would be left now of a window used evenly: the share of its time that is left. None when its length or its end isn't known. */
-	const evenOf = ({ renewsIn, lasts }: UsageWindow) => {
-		if (renewsIn === undefined || lasts === undefined || renewsIn <= past) return undefined;
-		return Math.min(100, Math.round(((renewsIn - past) / lasts) * 100));
-	};
 	const renewsOf = (window: UsageWindow) => {
 		const time = timeOf(window);
 		return time === "" ? "" : time === "now" ? t("renewsNow") : t("renewsIn", time);
 	};
+	const first = firstOf(latest.found?.accounts ?? [], past);
 	/**
 	 * Which account to use first, and what to use while a shorter window of it is nearly used up: one thought. "" when
-	 * nothing is about to be lost.
+	 * no account has that much to spare.
 	 */
 	const firstLine = () => {
-		const first = firstOf(latest);
 		if (first === undefined) return "";
 		const { account, window } = first;
 		const its = window.name === "week" ? t("itsWeek") : window.name === "month" ? t("itsMonth") : t("its", windowOf(window));
@@ -56,7 +51,7 @@ export function useWords(latest: Latest) {
 	const goneLine = () => {
 		const { account, top, others } = shownOf(latest);
 		const window = account?.windows.find(({ id }) => id === top?.window);
-		if (firstOf(latest) !== undefined) return "";
+		if (first !== undefined) return "";
 		if (top?.tone !== "danger" || window === undefined) return "";
 		const names = others.map((other: AccountUsage) => (other.provider === account?.provider ? other.name : other.title));
 		const shown = names.length > 2 ? t("andMore", names.slice(0, 2).join(", "), names.length - 2) : names.join(", ");
@@ -70,7 +65,7 @@ export function useWords(latest: Latest) {
 		if (found.problem !== "") return found.problem;
 		return shownOf(latest).account === undefined ? t("notReported") : "";
 	};
-	return { t, windowOf, timeOf, evenOf, renewsOf, usedUp, firstLine, goneLine, missingLine };
+	return { t, first, windowOf, timeOf, evenOf: (window: UsageWindow) => evenOf(window, past), renewsOf, usedUp, firstLine, goneLine, missingLine };
 }
 
 export type Words = ReturnType<typeof useWords>;

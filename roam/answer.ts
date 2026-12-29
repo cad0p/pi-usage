@@ -1,7 +1,8 @@
 // What the page draws, made from the relay's answer: pi-usage's own provider parsers, the pi CLI's colour rule and the
 // home card's sentences (lib/, vendored from src/). No socket here, so it is one test.
 import type { AccountUsage, Tone, UsageAnswer } from "./contract.ts";
-import { lostSoon, noPlanLine, tightest, windowLength, windowName } from "./lib/src/pc/home-line.js";
+import { noPlanLine, tightest, windowLength, windowName } from "./lib/src/pc/home-line.js";
+import { windowRank } from "./lib/src/model.js";
 import { nameOf, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey } from "./lib/src/render/theme.js";
@@ -58,7 +59,6 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 	const wording: Record<string, string> = copy.unreadable === undefined ? REASON_TEXT : { ...REASON_TEXT, unreadable: copy.unreadable };
 	const reason = usage.reason === "" ? "" : (wording[usage.reason] ?? usage.reason);
 	const stale = staleLine(usage);
-	const lost = failed === "" ? lostSoon(usage, quota) : null;
 	return {
 		id: usage.id,
 		title: titleOf(usage),
@@ -78,11 +78,11 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 				...(left === undefined ? {} : { left }),
 				...renewsIn(w.resetsAt),
 				...(lasts === null ? {} : { lasts: Math.max(1, Math.round(lasts)) }),
+				lapses: usage.kind !== "key" && w.money !== true && [2, 3].includes(windowRank(w)),
 				note,
 			};
 		}),
 		...topOf(usage),
-		...(lost === null ? {} : { lost: lost.id }),
 		key: usage.kind === "key" && failed === "" && reason === "" && (quota?.windows ?? []).length === 0,
 		note: stale || reason || failed || quota?.note || noPlanLine(usage, quota),
 		stale,

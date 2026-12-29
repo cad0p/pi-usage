@@ -3,7 +3,7 @@
 // the idea, none of its code). Numbers and colours are the pi CLI's: percent left, bars that empty, green, yellow and red.
 import { Meter } from "@earendil-works/elanor-react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
-import { firstOf, type Latest, shownOf } from "./latest.ts";
+import { type Latest, shownOf } from "./latest.ts";
 import styles from "./usage.module.css";
 import { rowsOf, usedUpOf, waitsFor } from "./windows.ts";
 import type { Words } from "./words.ts";
@@ -31,9 +31,9 @@ export function Accounts({ latest, words, full = false }: AccountsProps) {
 		if (account.silent) silent.set(account.provider, (silent.get(account.provider) ?? 0) + 1);
 		else groups.set(account.provider, [...(groups.get(account.provider) ?? []), account]);
 	}
-	const first = firstOf(latest);
+	const { first } = words;
 	const plans = accounts.some(({ windows }) => windows.some(({ name }) => name === "week" || name === "month"));
-	const advice = [words.firstLine() || (plans ? t("nothingLost") : ""), words.goneLine()].filter((line) => line !== "");
+	const advice = [words.firstLine() || (plans ? t("noneFirst") : ""), words.goneLine()].filter((line) => line !== "");
 	const bars = accounts.flatMap(barsOf);
 	return (
 		<>
