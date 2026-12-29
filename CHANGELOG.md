@@ -8,10 +8,6 @@ All notable changes to this project will be documented in this file.
 **Fixed: History in Pi Roam went on without your new answers.** In 0.13.0, once every chat had been read, new answers were counted in four chats only, and a few empty or unreadable chats could hold up all the others. Now every chat is read again when it has something new. The page also no longer says how many chats the whole server has.
 <!-- USER-EDITABLE SECTION END -->
 
-### 💼 Other
-
-- Pi Roam: History goes on counting every chat's new answers, and one bad chat no longer holds up the rest (closes #89)
-
 
 ## [0.13.0] - 2026-12-29
 
