@@ -24,6 +24,13 @@ const CHOICES: readonly (Choice & { readonly label: string })[] = [
 /** How often the counting goes on while the sheet is open, in milliseconds. */
 const AGAIN_MS = 400;
 
+/**
+ * What a cost is, said where a cost is drawn: the provider's own list price for those tokens, as the model's price list
+ * gives it. On a subscription plan that is not money taken from anyone's card, and a page that only said "$19.97" would
+ * be telling a person they had spent it.
+ */
+const ESTIMATE = "Costs are the providers' list prices for these tokens: on a subscription plan that is not money you paid.";
+
 export function HistoryPane() {
 	const hold = useHeld(History, {}, []);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -82,7 +89,9 @@ export function HistoryPane() {
 					return (
 						<Button
 							aria-pressed={here}
-							disabled={pending && !here}
+							// Never grey while it counts: counting runs behind the page, and a button that greys every pass looks broken.
+							// Only the first answer of a window is waited for, so a press can't ask for two at once.
+							disabled={pending && found === undefined && !here}
 							hierarchy={here ? "primary" : "secondary"}
 							key={one.label}
 							onClick={() => setChoice({ days: one.days, grain: one.grain })}
@@ -133,6 +142,9 @@ export function HistoryPane() {
 				</p>
 			) : null}
 			{count !== undefined && count.problem !== "" && left > 0 ? <p className={styles.quiet}>{count.problem}</p> : null}
+			{found !== undefined && found.rows.length > 0 && (totals?.cost ?? 0) > 0 ? (
+				<p className={styles.quiet}>{ESTIMATE}</p>
+			) : null}
 			{found !== undefined && found.problem !== "" ? <p className={styles.quiet}>{found.problem}</p> : null}
 		</div>
 	);

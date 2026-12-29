@@ -305,9 +305,9 @@ section:has(> .section) {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-medium);
 	padding: var(--semantic-dimension-space-padding-large);
-	/* The sheet keeps its size; a list of many days scrolls inside it. */
-	max-block-size: 70dvb;
-	overflow-y: auto;
+	/* NO CUT OF ITS OWN: the sheet's own frame scrolls (measured at 390: this box capped at 590 while the frame had 780,
+	   so the days below the cut were reachable only by a scroll nothing hinted at, and the days drawn did not add up to
+	   the total above them). Every day is in the flow here, and the frame scrolls as it does for the accounts. */
 	overscroll-behavior: contain;
 }
 
