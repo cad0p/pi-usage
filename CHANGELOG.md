@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.12.0] - 2026-12-29
+
+<!-- USER-EDITABLE SECTION START -->
+**New: it's also a Pi Roam plugin.** `pi-roam plugin install npm:@cad0p/pi-usage` shows the plan limits and resets of this machine's accounts in the side panel and with `/usage`.
+
+**New providers, by themselves when their key or sign-in is there:**
+
+- **Mistral:** the monthly budgets and the plan, for the key pi already has. That means two requests to `api.mistral.ai` when the numbers are refreshed. A key that isn't allowed to see usage shows the plan and says so.
+- **Devin:** the daily and weekly share, read from pi-devin's own file. Nothing is sent to Devin.
+
+**What you must know if you come from 0.11.6:**
+
+- **The first account is `#1` everywhere.** In `piquota --json`, `piquota stats --json` totals and the Omarchy records its name was an empty text before. A script that looks for the empty name must look for `#1`. Your saved history is read as before.
+- **An API key beside a Claude or Codex sign-in is no longer an error.** `anthropic-1-api` and `openai-codex-1-api` come with `ok: true`, no windows and a note, because a pay-as-you-go key has no limits to show.
+- **`piquota` in a pipe has no colours**, nor with `NO_COLOR` set. `--no-color` works as before.
+- **The first run counts this machine's token history once more**, so it's slower.
+
+Also new: the Omarchy bar plugin installs from GitHub with `omarchy plugin add https://github.com/cad0p/pi-usage --enable`. If you have the linked one, remove it first: both use the same name.
+<!-- USER-EDITABLE SECTION END -->
+
+### 🚀 Features
+
+- Mistral quota from the billing API (closes #36)
+- Devin quota from pi-devin's snapshot (closes #37)
+- *(mistral)* Keys of one organisation share one row (closes #49)
+- *(omarchy)* Install the bar plugin from GitHub (closes #51)
+- *(piercloud)* The same package runs in a piercloud slice, fed by the model relay (closes #53)
+
+### 🐛 Bug Fixes
+
+- Base account is #1, label column fits, API-key sibling is not down (closes #38, closes #39, closes #40)
+- *(cli)* Cut coloured rows by visible width; colour follows the terminal (closes #46)
+- *(release)* Signed pc-v release with pc.json, and the Provider usage page (closes #55)
+- *(release)* The pc release is the reproducible archive and its sha256, with no signature and no secret (closes #57)
+- *(pc)* The home card answers a sentence in every state, and the no-key one says where the key is set (closes #59) ([#60](https://github.com/cad0p/pi-usage/pull/60))
+- *(bb)* No surface draws the relay's model-call count, and a key with no plan says so ([#62](https://github.com/cad0p/pi-usage/pull/62))
+
+### 💼 Other
+
+- /usage in Pi Roam, for every account (closes #63)
+
+
 ## [0.11.6] - 2026-11-03
 
 <!-- USER-EDITABLE SECTION START -->
