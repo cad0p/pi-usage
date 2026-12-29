@@ -20,9 +20,8 @@ cp -r "$root/roam/." "$root/LICENSE" "$stage/"
 rm "$stage/package-version.js" # lib/ holds it already
 rm -r "$stage/plain"
 if [[ -n "$folder" ]]; then
-  rm -r "$stage/lib" "$stage/gate.ts" "$stage/switch.ts" # a piercloud's secret gate and relay
+  rm "$stage/gate.ts" "$stage/switch.ts" # a piercloud's secret gate and relay
   cp "$root/roam/plain/"* "$stage/"
-  node "$root/scripts/vendor-pc.mjs" --plain "$stage/lib" "$version"
 fi
 node -e '
 const fs = require("fs");

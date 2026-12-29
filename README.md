@@ -206,7 +206,7 @@ It shows the accounts that are signed in with the pi CLI or Claude Code on the
 machine Pi Roam runs on. An account signed in only inside Pi Roam doesn't show:
 Pi Roam gives its keys to no plugin. Only the owner of that Pi Roam sees the numbers;
 keys, tokens and e-mail addresses never reach the page. Claude is asked every five minutes at
-most, the others every minute, and the browser's cookies are never read.
+most, the others every minute, and the browser's cookies and history are never read.
 
 ### Manual Install / Development
 
@@ -926,7 +926,7 @@ extensions/quota-panel.ts      Pi TUI line and /usage
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # 540 tests, fake tokens only, no network
+node --test tests/*.test.mjs     # 544 tests, fake tokens only, no network
 ```
 
 Modules covered: `auth.json` parsing and de-duplication, the Claude Code store

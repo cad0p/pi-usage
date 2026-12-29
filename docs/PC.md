@@ -13,7 +13,7 @@ The home page's **Usage** card never draws a heading with nothing under it: ever
 
 `bb/lib/` is a byte copy of the modules the bb half reaches (bb installs a path plugin by copying its directory, so it cannot import `../src`). `npm run pc:vendor` refreshes it and `npm run pc:check` fails on drift; the release archive is built by `scripts/pack-pc.sh`, which runs the check first.
 
-Pi Roam from npm isn't a piercloud: `scripts/pack-roam.sh --folder` packs `roam/` for it with the files of `roam/plain/` in place of the same ones here, and with the CLI's engine, which reads the machine's own credentials. That engine is in none of the archives' `bb/lib` and `roam/lib`, so neither half can fall back to it.
+Pi Roam from npm isn't a piercloud: `scripts/pack-roam.sh --folder` packs `roam/` for it with the files of `roam/plain/` in place of the same ones here. `ask.mjs` there runs the CLI's engine from the package's own `src/`, in a short process beside Pi Roam's server, and that engine reads the machine's own credentials. On a slice nothing starts it: `ask.mjs` is in neither archive, and `bb/lib` and `roam/lib` don't have the engine. (The bb archive's `src/` carries the engine, as it always did; no slice half imports it.)
 
 ## Release
 
