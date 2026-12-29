@@ -83,7 +83,7 @@ export function HistoryPane() {
 						<Button
 							aria-pressed={here}
 							disabled={pending && !here}
-							hierarchy={here ? "primary" : "tertiary"}
+							hierarchy={here ? "primary" : "secondary"}
 							key={one.label}
 							onClick={() => setChoice({ days: one.days, grain: one.grain })}
 						>
@@ -129,9 +129,11 @@ export function HistoryPane() {
 			)}
 			{left > 0 && found !== undefined && found.rows.length > 0 ? (
 				<p className={styles.quiet}>
-					{"Counting your chats: " + (count?.counted ?? 0) + " of " + (count?.chats ?? 0) + "."}
+					{"Still counting: " + (count?.counted ?? 0) + " of " + (count?.chats ?? 0) + " chats."}
 				</p>
 			) : null}
+			{count !== undefined && count.problem !== "" && left > 0 ? <p className={styles.quiet}>{count.problem}</p> : null}
+			{found !== undefined && found.problem !== "" ? <p className={styles.quiet}>{found.problem}</p> : null}
 		</div>
 	);
 }

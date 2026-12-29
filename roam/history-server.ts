@@ -22,7 +22,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { History } from "./contract.ts";
 import { type ChatRow, modelsOf, rowsOf, type SpendRow } from "./history.ts";
 import { type BookedRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
@@ -38,8 +38,9 @@ const SCREEN = usagePlugin.id("history");
 /** How many chats one pass counts when the page names none. */
 const PASS = 8;
 
-/** How many sessions one pass walks at most in the list (its first pages). */
-const WALKED = 500;
+/** How many sessions one pass walks at most in the list, and how many windows: a cap that says so when it is hit. */
+const WALKED = 4000;
+const WINDOWS = 200;
 
 /** How long a chat's conversation view is waited for, in milliseconds: a worker that is starting answers within it. */
 const VIEW_MS = 8_000;
@@ -79,29 +80,42 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 			const store = self.get(HistoryStore, {});
 			const things = self.get(Things, {});
 
-			/** The chats this caller may read, with their last activity and main conversation: no worker is asked here. */
-			const chatsOf = async (ctx): Promise<Chat[]> => {
+			/**
+			 * The chats this caller may read, with their last activity and main conversation: no worker is asked here. Every
+			 * window of the list, so a person's older chats are counted too; `capped` when the walk stopped at its cap, so
+			 * the page can say so instead of answering a sum that is quietly short.
+			 */
+			const chatsOf = async (ctx): Promise<{ chats: Chat[]; walked: number; capped: boolean }> => {
 				const held = await ctx.get(SelectionList, { screen: SCREEN, selection: Chats.name, workspace: PI_WORKSPACE });
 				const list = await held.list.watch(ctx);
 				const sessions: WorkspaceId[] = [];
+				let capped = false;
 				try {
-					for (let pages = 0; ; pages += 1) {
+					for (let windows = 0; ; windows += 1) {
 						for (const { row } of list.value.rows) sessions.push(row as WorkspaceId);
-						if (!list.value.moreAfter || sessions.length >= WALKED || pages >= 4) break;
+						if (!list.value.moreAfter) break;
+						if (sessions.length >= WALKED || windows >= WINDOWS) {
+							capped = true;
+							break;
+						}
 						await held.more(ctx);
 					}
 				} finally {
 					await list.stop();
 				}
 				const ids = sessions.map((row) => sessionOf(row));
-				if (ids.length === 0) return [];
+				if (ids.length === 0) return { chats: [], walked: 0, capped: false };
 				const facts = await things.factsOf({ rows: ids }, ctx);
 				const known = new Map(facts.map((one) => [String(one.row), one]));
-				return ids.flatMap((session) => {
+				// A session whose row summary names no main conversation is read at Durable's root ("1", where a session's main
+				// starts): a chat with answers must not vanish from the sum because a report has not landed since a restart.
+				const chats = ids.flatMap((session) => {
 					const fact = known.get(String(session));
-					const main = (fact?.summary as { main?: string } | null | undefined)?.main;
-					return fact === undefined || main === undefined ? [] : [{ session, at: fact.touchedAt, conversation: main }];
+					const main = (fact?.summary as { main?: string } | null | undefined)?.main ?? ROOT_MAIN;
+					const at = fact?.touchedAt ?? 0;
+					return [{ session, at, conversation: main }];
 				});
+				return { chats, walked: chats.length, capped };
 			};
 
 			/**
@@ -132,10 +146,17 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const spendRows = (await store.spend.between.page({ from, to }, ROWS_MAX, ctx)).items as readonly SpendRow[];
 					const seenRows = (await store.seen.between.page({ from, to }, ROWS_MAX, ctx)).items as readonly ChatRow[];
 					const window = rowsOf(spendRows, seenRows, { from, to, grain });
-					return { grain, from, to, ...window, problem: "" };
+					// The two limits of this page, in plain words, always: a short sum that says why beats one that does not.
+					return {
+						grain,
+						from,
+						to,
+						...window,
+						problem: "Each chat is counted on the day it last ran, and sub-agents' own spend is not counted yet.",
+					};
 				},
 				catchUp: async ({ limit }, ctx) => {
-					const chats = await chatsOf(ctx);
+					const { chats, walked, capped } = await chatsOf(ctx);
 					const bookedRows = (await store.booked.all.page({}, ROWS_MAX, ctx)).items as readonly BookedRow[];
 					const waitings = new Map(bookedRows.map((row) => [row.session, row.at]));
 					// The chats that moved since they were last booked, the newest first: a page opened on a fresh
@@ -146,7 +167,12 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 						.slice(0, limit ?? PASS);
 					for (const chat of due) await book(chat, ctx);
 					const counted = chats.filter(({ session, at }) => (waitings.get(session) ?? 0) >= at).length + due.length;
-					return { counted, chats: chats.length, done: counted >= chats.length };
+					return {
+						counted,
+						chats: chats.length,
+						done: counted >= chats.length,
+						problem: capped ? `Counting your ${walked} most recently active chats.` : "",
+					};
 				},
 			};
 		},

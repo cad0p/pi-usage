@@ -334,6 +334,7 @@ section:has(> .section) {
 
 .historyRow {
 	display: flex;
+	flex-wrap: nowrap;
 	align-items: baseline;
 	gap: var(--semantic-dimension-space-gap-small);
 	font: var(--semantic-typography-ui-secondary);
@@ -354,10 +355,16 @@ section:has(> .section) {
 	color: var(--semantic-color-text-secondary);
 }
 
-/* Tokens and chats: a row's numbers, right-aligned so a column of them reads down. */
+/* Tokens and chats: a row's numbers, right-aligned so a column of them reads down. Never broken inside ("21 chats"
+   is one thing): a long model name shortens instead. */
 .historyRow .foldEnd {
-	flex: 1;
+	flex: none;
+	white-space: nowrap;
 	text-align: end;
+}
+
+.historyRow .historyModel {
+	flex: 1;
 }
 
 .historyCost {

@@ -96,8 +96,8 @@ export const HistoryRows = obj({
 
 export type HistoryRows = Static<typeof HistoryRows>;
 
-/** What one pass of counting came to: the chats counted now, how many there are, and whether it is finished. */
-export const HistoryCount = obj({ counted: int({ min: 0 }), chats: int({ min: 0 }), done: bool() });
+/** What one pass of counting came to: the chats counted now, how many there are, whether it is finished, and why it may be short. */
+export const HistoryCount = obj({ counted: int({ min: 0 }), chats: int({ min: 0 }), done: bool(), problem: str() });
 
 export type HistoryCount = Static<typeof HistoryCount>;
 

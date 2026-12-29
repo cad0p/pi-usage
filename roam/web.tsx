@@ -60,18 +60,18 @@ function UsageHold() {
 		};
 	}, [open]);
 	return sheet.isOpen(SHEET) ? (
-		<SheetFrame onClose={sheet.close} title={seen === "history" ? "History" : "Usage"}>
+		<SheetFrame onClose={sheet.close} title="Usage">
 			<div aria-label="Usage" className={styles.views} role="group">
 				<Button
 					aria-pressed={seen === "now"}
-					hierarchy={seen === "now" ? "primary" : "tertiary"}
+					hierarchy={seen === "now" ? "primary" : "secondary"}
 					onClick={() => setSeen("now")}
 				>
 					Now
 				</Button>
 				<Button
 					aria-pressed={seen === "history"}
-					hierarchy={seen === "history" ? "primary" : "tertiary"}
+					hierarchy={seen === "history" ? "primary" : "secondary"}
 					onClick={() => setSeen("history")}
 				>
 					History
