@@ -24,11 +24,13 @@ const USAGE_PATH = "/.pc-model-relay/usage";
 const withGate = gateUsage();
 const withLast = lastKept();
 
-/** Whether this is a plain Pi Roam (nothing of piercloud around it): no gate files, no relay socket, no seam. */
+/** Whether this is a plain Pi Roam (nothing of piercloud around it): no gate layout, no relay socket, no seam. */
 function plain(): boolean {
 	if (process.env.PC_USAGE_PI_DIR || process.env.PC_USAGE_RELAY_SOCKET || relayOff()) return false;
 	try {
-		return !existsSync("/etc/pi/accounts.json") && !existsSync("/etc/pi/models.json") && !existsSync(SOCKET);
+		// A piercloud always has /etc/pi (or /etc/pc) even when one of its gate files is missing: a missing file is
+		// the gate's silence (switch.ts), never a reason to read the person's own credentials.
+		return !existsSync("/etc/pi") && !existsSync("/etc/pc") && !existsSync(SOCKET);
 	} catch {
 		return true;
 	}

@@ -100,7 +100,8 @@ const PLAIN_REASON = "No account is connected yet. Sign in with Pi, or with Clau
 function plainMode() {
   if (process.env.PC_MODEL_RELAY_ADMIN_SOCKET || process.env.PC_AGENT_SOCKET) return false;
   try {
-    return !existsSync(ADMIN_SOCKET) && !existsSync(AGENT_SOCKET);
+    // A piercloud always has /etc/pi (or /etc/pc) even when a socket is missing: stays on the slice path.
+    return !existsSync("/etc/pi") && !existsSync("/etc/pc") && !existsSync(ADMIN_SOCKET) && !existsSync(AGENT_SOCKET);
   } catch {
     return true;
   }
