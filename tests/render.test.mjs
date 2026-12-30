@@ -130,7 +130,7 @@ test("compact and status renderers mention every provider", () => {
   const status = renderStatusLine(providers, plainPalette());
   assert.match(status, /X/);
   assert.match(status, /C/);
-  assert.match(status, /15%/);
+  assert.match(status, /85%/);
 });
 
 /** One OpenCode Go account result, as the engine emits it. */
@@ -179,12 +179,12 @@ test("compact and status keep only the first account of a multi-account family",
   const providers = [accountFixture(1, 20), accountFixture(2, 60)];
   const compact = renderCompact(providers, plainPalette()).join("\n");
   assert.equal((compact.match(/OpenCode Go \(Pi\)/g) ?? []).length, 1);
-  assert.match(compact, /80% left/);
-  assert.equal(compact.includes("40% left"), false);
+  assert.match(compact, /20% used/);
+  assert.equal(compact.includes("60% used"), false);
 
   const status = renderStatusLine(providers, plainPalette());
   assert.equal((status.match(/G /g) ?? []).length, 1);
-  assert.match(status, /80%/);
+  assert.match(status, /20%/);
 });
 
 test("transient upstream failure paints ~ + caption, not !", () => {
@@ -270,10 +270,10 @@ test("the headline window is the shortest one, not the most consumed", () => {
       windowFixture({ id: "5h", label: "5h window", remainingPercent: 97 }),
     ],
   });
-  // A weekly window at 31% left is the most consumed, but the 5h is what will
+  // A weekly window at 69% used is the most consumed, but the 5h is what will
   // stop you first, so the status ring must report the 5h.
   assert.equal(headlineWindow(provider)?.id, "5h");
-  assert.match(renderStatusLine([provider], plainPalette()), /97%/);
+  assert.match(renderStatusLine([provider], plainPalette()), / 3%/);
 });
 
 test("the CLI's stamped choice wins, so every surface agrees", () => {
@@ -388,8 +388,8 @@ test("a coloured panel is cut by visible width, like a plain one", async () => {
   const painted = renderPanel(providers, colour, options);
   const strip = (line) => line.replace(/\u001b\[[0-9;]*m/g, "");
   assert.deepEqual(painted.map(strip), plain, "colour changes no visible character, so nothing is cut early");
-  assert.match(strip(painted.join("\n")), /82% left/, "the percentage survives");
-  assert.match(strip(painted.join("\n")), /1% left/);
+  assert.match(strip(painted.join("\n")), /18% used/, "the percentage survives");
+  assert.match(strip(painted.join("\n")), /99% used/);
   const widths = painted.map(visibleLength);
   for (const width of widths) assert.equal(width, widths[0], "every row ends at the same border");
   for (const line of painted) {

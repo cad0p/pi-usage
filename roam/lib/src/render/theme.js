@@ -1,8 +1,8 @@
 /**
  * Thresholds and glyph helpers shared by every surface.
  *
- * Remaining (not used) percent drives the color so that a healthy account reads
- * green, a tightening one yellow and a nearly exhausted one red.
+ * Every surface shows what is used: rings and bars fill with it. The colour says how full: green under 50% used, yellow
+ * to 80%, red over it.
  */
 
 /**
@@ -25,32 +25,32 @@ export function thresholdKey(remainingPercent) {
 }
 
 /**
- * Five-step ring glyph for compact status lines.
+ * Five-step ring glyph for compact status lines: it fills with what is used.
  *
- * @param {number | null} remainingPercent
+ * @param {number | null} usedPercent
  * @returns {string}
  */
-export function ringGlyph(remainingPercent) {
-  if (remainingPercent === null || !Number.isFinite(remainingPercent)) return "◌";
-  if (remainingPercent >= 87.5) return "●";
-  if (remainingPercent >= 62.5) return "◕";
-  if (remainingPercent >= 37.5) return "◑";
-  if (remainingPercent >= 12.5) return "◔";
+export function ringGlyph(usedPercent) {
+  if (usedPercent === null || !Number.isFinite(usedPercent)) return "◌";
+  if (usedPercent >= 87.5) return "●";
+  if (usedPercent >= 62.5) return "◕";
+  if (usedPercent >= 37.5) return "◑";
+  if (usedPercent >= 12.5) return "◔";
   return "○";
 }
 
 /**
- * Percentage bar for the detailed panel.
+ * Percentage bar for the detailed panel: it fills with what is used.
  *
- * @param {number | null} remainingPercent
+ * @param {number | null} usedPercent
  * @param {number} [width]
  * @returns {string}
  */
-export function bar(remainingPercent, width = 14) {
-  if (remainingPercent === null || !Number.isFinite(remainingPercent)) {
+export function bar(usedPercent, width = 14) {
+  if (usedPercent === null || !Number.isFinite(usedPercent)) {
     return "·".repeat(width);
   }
-  const filled = Math.round((Math.min(100, Math.max(0, remainingPercent)) / 100) * width);
+  const filled = Math.round((Math.min(100, Math.max(0, usedPercent)) / 100) * width);
   return "█".repeat(filled) + "░".repeat(Math.max(0, width - filled));
 }
 

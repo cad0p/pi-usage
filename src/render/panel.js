@@ -96,7 +96,7 @@ export function firstPerFamily(providers) {
 }
 
 /**
- * Compact status-line text, e.g. `C ●  78%  ·  X ◑  44%  ·  A ○   8%  ·  G ! n/a`.
+ * Compact status-line text, e.g. `C ◔  22%  ·  X ◑  56%  ·  A ●  92%  ·  G ! n/a`.
  *
  * @param {import("../model.js").QuotaResult[]} providers
  * @param {import("./theme.js").Paint} paint
@@ -123,7 +123,7 @@ export function renderStatusLine(providers, paint) {
       continue;
     }
 
-    parts.push(paint(thresholdKey(remaining), `${short} ${ringGlyph(remaining)} ${`${Math.round(remaining)}%`.padStart(4)}`));
+    parts.push(paint(thresholdKey(remaining), `${short} ${ringGlyph(100 - remaining)} ${`${Math.round(100 - remaining)}%`.padStart(4)}`));
   }
   return parts.join(paint("dim", "  ·  "));
 }
@@ -280,11 +280,12 @@ function renderWindow(window, paint, contentWidth) {
     return paint("dim", clip(window.note ?? "no percentage reported", NOTE_MAX));
   }
   const key = thresholdKey(window.remainingPercent);
+  const used = 100 - window.remainingPercent;
   const parts = [
-    paint(key, ringGlyph(window.remainingPercent)),
-    paint(key, bar(window.remainingPercent)),
-    paint(key, percentText(window.remainingPercent)),
-    paint("dim", "left"),
+    paint(key, ringGlyph(used)),
+    paint(key, bar(used)),
+    paint(key, percentText(used)),
+    paint("dim", "used"),
   ];
   if (window.resetsInSec !== null) {
     parts.push(paint("dim", `· ${humanReset(window.resetsInSec)}`));
@@ -348,7 +349,7 @@ export function renderBoxWidget(providers, paint, totalWidth = typeof process?.s
     if (used !== null) {
       const rem = Math.max(0, 100 - used);
       const key = thresholdKey(rem);
-      mid = `${paint(key, ringGlyph(rem))} ${paint(key, `${Math.round(used)}%`.padStart(4))}`;
+      mid = `${paint(key, ringGlyph(used))} ${paint(key, `${Math.round(used)}%`.padStart(4))}`;
     }
     const effectiveResetsInSec =
       window?.resetsInSec ??
@@ -474,7 +475,7 @@ export function renderCompact(providers, paint) {
       status = "no percentage reported";
     } else {
       const reset = window?.resetsInSec !== null && window ? ` · ${humanReset(window.resetsInSec)}` : "";
-      status = `${ringGlyph(remaining)} ${Math.round(remaining)}% left${reset}`;
+      status = `${ringGlyph(100 - remaining)} ${Math.round(100 - remaining)}% used${reset}`;
     }
     return `${paint("bold", provider.label.padEnd(20))} ${paint(key, status)}`;
   });

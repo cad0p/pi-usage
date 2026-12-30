@@ -64,7 +64,7 @@ export function parseCopilotUser(body, now = Date.now()) {
     if (remaining === null && (entitlement === null || left === null || entitlement <= 0)) continue;
     const overage = finiteNumber(snap.overage_count);
     const notes = [];
-    if (entitlement !== null && left !== null) notes.push(`${Math.max(0, Math.round(left))} of ${Math.round(entitlement)} left`);
+    if (entitlement !== null && left !== null) notes.push(`${Math.round(entitlement) - Math.max(0, Math.round(left))} of ${Math.round(entitlement)} used`);
     if (overage !== null && overage > 0) notes.push(`${Math.round(overage)} over`);
     windows.push(
       buildWindow({

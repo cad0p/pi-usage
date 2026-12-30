@@ -75,9 +75,9 @@ export async function verifyGoPlan(options = {}) {
   }
   out("  Go plan windows:");
   for (const window of plan.windows) {
-    const remaining = window.remainingPercent === null ? "n/a" : `${Math.round(window.remainingPercent)}% left`;
+    const used = window.remainingPercent === null ? "n/a" : `${Math.round(100 - window.remainingPercent)}% used`;
     const reset = window.resetsInSec === null ? "" : ` · ${humanReset(window.resetsInSec)}`;
-    out(`    ${window.label.padEnd(16)} ${remaining}${reset}`);
+    out(`    ${window.label.padEnd(16)} ${used}${reset}`);
   }
   return 0;
 }

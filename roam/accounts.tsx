@@ -61,7 +61,7 @@ function named([provider, count]: readonly [string, number]): string {
 type ProviderProps = Marks & { readonly provider: string; readonly accounts: readonly AccountUsage[]; readonly full: boolean };
 
 /** From this many accounts of one provider on that wait for the same moment, they are one line. */
-const SAME = 3;
+const SAME = 2;
 
 /**
  * One provider's accounts: those with something left, those used up, then the keys without windows. A provider with one
