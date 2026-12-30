@@ -14,8 +14,8 @@ const Window = obj({
 	/** By its length, so every provider's week is called the same and in the reader's language; "" goes by `label`. */
 	name: oneOf("", "5h", "day", "week", "month"),
 	label: str(),
-	/** Percent left, as the pi CLI counts; absent when the provider gave none (`note` then says what it did give). */
-	left: opt(obj({ percent: Percent, tone: Tone })),
+	/** Percent used, 100 only when it is used up; absent when the provider gave none (`note` then says what it did give). */
+	used: opt(obj({ percent: Percent, tone: Tone })),
 	/** Seconds until it renews, counted from this answer; absent when the provider didn't say. */
 	renewsIn: opt(int({ min: 0 })),
 	/** Seconds from one renewal to the next; absent when nobody knows. */
@@ -27,7 +27,7 @@ const Window = obj({
 
 export type UsageWindow = Static<typeof Window>;
 
-/** An account's window closest to its limit: what the ring shows. */
+/** An account's window closest to its limit, and how much of it is used: what the ring shows. */
 const Top = obj({ window: str(), percent: Percent, tone: Tone });
 
 const Account = obj({
@@ -64,7 +64,7 @@ export type UsageAnswer = Static<typeof Answer>;
 
 /** Owners only (server.ts): the accounts are theirs. */
 export const Usage = usagePlugin.remote("usage", {
-	version: 5,
+	version: 6,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -228,7 +228,7 @@ is reachable again.
 ## Commands
 
 ```bash
-piquota                 # boxed panel: ring, bar, % left, "reset in 3h 12m"
+piquota                 # boxed panel: ring, bar, % used, "reset in 3h 12m"
 piquota claude codex    # only these families
 piquota github-actions  # GitHub Actions minutes (explicit opt-in; aliases: gh, actions)
 piquota --json          # normalized report (for rp-host, scripts, and automations)
@@ -258,11 +258,11 @@ piquota stats --json --month 2026-11
 piquota stats --rebuild-totals  # recompute totals.json from the frozen month files
 ```
 
-Colours: green above 50% remaining, yellow 20–50%, red below 20%.
+Every surface shows what is used, not what is left. Colours: green under 50% used, yellow 50–80%, red over 80%.
 
 **Which window the ring shows:** always the **shortest** one (5h/session first,
 then daily, weekly, monthly), because that is the limit you hit first. A weekly
-window at 31% left is more consumed, but a 5h window at 97% is what answers "can
+window at 69% used is more consumed, but a 5h window at 3% is what answers "can
 I keep working right now". Ties inside the same rank go to the tightest window,
 so Antigravity's two 5h groups resolve to whichever is more consumed. The rule
 lives in `selectPrimaryWindow()` (`src/model.js`), the CLI stamps

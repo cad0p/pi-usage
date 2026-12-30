@@ -113,11 +113,11 @@
 	vertical-align: -0.125rem;
 }
 
-.left[data-tone="danger"] {
+.used[data-tone="danger"] {
 	color: var(--semantic-color-text-negative);
 }
 
-.left,
+.used,
 .renews {
 	text-align: end;
 	white-space: nowrap;
@@ -241,11 +241,6 @@
 
 .bar {
 	background: var(--tone);
-}
-
-/* Nothing left would be an empty ring: its track says so. */
-.ring[data-tone="danger"] .ringTrack {
-	stroke: color-mix(in srgb, var(--tone) 30%, transparent);
 }
 
 .ring[data-tone="none"] .ringTrack {

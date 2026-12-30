@@ -36,12 +36,12 @@ export function useWords(latest: Latest) {
 		if (first === undefined) return "";
 		const { account, window } = first;
 		const its = window.name === "week" ? t("itsWeek") : window.name === "month" ? t("itsMonth") : t("its", windowOf(window));
-		const use = t("first", account.title, window.left?.percent ?? 0, its, timeOf(window));
+		const use = t("first", account.title, 100 - (window.used?.percent ?? 0), its, timeOf(window));
 		const gone = account.windows.find(({ id }) => id === account.top?.window);
 		if (hasRoom(account) || gone === undefined || gone === window) return use;
 		const wait = gone.name === "5h" ? t("hoursGone", timeOf(gone)) : t("windowGone", windowOf(gone), timeOf(gone));
-		// The one with the most left meanwhile.
-		const other = (latest.found?.accounts ?? []).filter((one) => one !== account && hasRoom(one)).sort((a, b) => (b.top?.percent ?? 0) - (a.top?.percent ?? 0))[0];
+		// The one with the least used meanwhile.
+		const other = (latest.found?.accounts ?? []).filter((one) => one !== account && hasRoom(one)).sort((a, b) => (a.top?.percent ?? 0) - (b.top?.percent ?? 0))[0];
 		const until = other === undefined ? "" : t("untilThen", other.provider === account.provider ? other.name : other.title);
 		return `${use} ${[wait, until].filter((part) => part !== "").join("; ")}.`;
 	};

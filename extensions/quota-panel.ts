@@ -40,6 +40,7 @@ import { buildRecords } from "../src/omarchy/record.js";
 import { skippedFamilies } from "../src/cli/commands/omarchy.js";
 import { isKeyRelease, matchesKey, matchesPrintable } from "../src/overlay-keys.js";
 import { mergeLastGood } from "../src/sticky.js";
+import { wholeUsed } from "../src/render/theme.js";
 import { readRefreshState, resolveFamilyTtls, staleFamilies, writeRefreshState } from "../src/refresh.js";
 
 // The in-process collector does not pass through the CLI's sticky layer, so this
@@ -414,7 +415,7 @@ function renderLine(report: QuotaReport, theme: Theme): string {
     if (used === null) return `${name}${theme.fg("dim", "?")}`;
 
     const band = bandFor(used);
-    return `${name}${paint(band.color, band.glyph)} ${paint(band.color, `${Math.round(used)}%`)}`;
+    return `${name}${paint(band.color, band.glyph)} ${paint(band.color, `${wholeUsed(used)}%`)}`;
   };
   const tokens = active.flatMap((provider) => {
     if (provider.family !== "antigravity") {
@@ -495,7 +496,7 @@ export function renderBox(report: QuotaReport, theme: Theme, totalWidth?: number
     let mid = theme.fg("dim", "? n/a");
     if (used !== null) {
       const band = bandFor(used);
-      mid = paint(band.color, `${band.glyph} ${`${Math.round(used)}%`.padStart(4)}`);
+      mid = paint(band.color, `${band.glyph} ${`${wholeUsed(used)}%`.padStart(4)}`);
     }
     return {
       left: `${name} ${mid}`,
@@ -555,7 +556,7 @@ function renderSidebarCard(report: QuotaReport | null, theme: Theme, width: numb
         const band = bandFor(used);
         const indicator = showingLastKnownValues ? `${theme.fg("warning", "~")} ` : "";
         return {
-          left: `${name} ${indicator}${paint(band.color, `${band.glyph} ${`${Math.round(used)}%`.padStart(4)}`)}`,
+          left: `${name} ${indicator}${paint(band.color, `${band.glyph} ${`${wholeUsed(used)}%`.padStart(4)}`)}`,
           right: `${theme.fg("dim", "R:")}${paint("#E0AF68", humanDuration(window?.resetsInSec ?? null))}`,
         };
       })
@@ -882,7 +883,7 @@ export function renderAccountRows(accounts: QuotaProvider[], theme: Theme, stats
       .map((each) => {
         const pct = usedOf(each) as number;
         const reset = each.resetsInSec === null ? "" : ` ${theme.fg("dim", `(${shortDuration(each.resetsInSec)})`.padEnd(5))}`;
-        return `${theme.fg("dim", WINDOW_TAG[each.id] ?? each.id)} ${paint(bandFor(pct).color, `${Math.round(pct)}%`.padStart(4))}${reset}`;
+        return `${theme.fg("dim", WINDOW_TAG[each.id] ?? each.id)} ${paint(bandFor(pct).color, `${wholeUsed(pct)}%`.padStart(4))}${reset}`;
       });
     const today = accountTodayTokens(stats, account, labels[index]);
     const tokens = today > 0 ? ` · ${formatTokens(today)} today` : "";
@@ -943,7 +944,7 @@ export function renderProviderLines(provider: QuotaProvider, theme: Theme, local
       const reset = window.resetsInSec === null ? "" : theme.fg("dim", ` · reset in ${humanDuration(window.resetsInSec)}`);
       lines.push(
         `  ${label}  ${paint(band.color, band.glyph)} ${paint(band.color, bar(used))} ` +
-          `${paint(band.color, `${used.toFixed(used < 10 ? 1 : 0)}%`.padStart(5))} ` +
+          `${paint(band.color, `${used < 10 ? used.toFixed(1) : wholeUsed(used)}%`.padStart(5))} ` +
           `${theme.fg("dim", "used")}${reset}`,
       );
     }

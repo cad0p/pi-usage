@@ -16,21 +16,21 @@ const Open = plugin("pc.usage").pageSlot<boolean>("section", { initial: false, s
 
 type FoldProps = { readonly latest: Latest; readonly words: Words; readonly open: boolean; readonly setOpen: (open: boolean) => void };
 
-/** "5 hours 13% · Week 48% left": the window that stops this chat, and the longest one beside it. */
+/** "5 hours 87% · Week 52% used": the window that stops this chat, and the longest one beside it. */
 function windowsText(account: AccountUsage, stops: string, { t, windowOf, usedUp }: Words): string {
 	const out = waitsFor(account);
 	if (out !== undefined) return usedUp(account, out);
-	const measured = rowsOf(account).filter(({ left }) => left !== undefined);
+	const measured = rowsOf(account).filter(({ used }) => used !== undefined);
 	const last = measured.filter(({ id }) => id !== stops).at(-1);
 	const shown = measured.filter((one) => one.id === stops || one === last);
-	return shown.map((one, at) => `${windowOf(one)} ${at === shown.length - 1 ? t("left", one.left?.percent ?? 0) : `${one.left?.percent ?? 0}%`}`).join(" · ");
+	return shown.map((one, at) => `${windowOf(one)} ${t(at === shown.length - 1 ? "used" : "percent", one.used?.percent ?? 0)}`).join(" · ");
 }
 
 function Fold({ latest, words, open, setOpen }: FoldProps) {
 	const { t } = words;
 	const { account, top } = shownOf(latest);
 	const numbers = account === undefined ? "" : top !== undefined ? windowsText(account, top.window, words) : t(account.key ? "apiKey" : "noNumbers");
-	// Two lines and never more: whose it is and what is left. What to do about it is in the list.
+	// Two lines and never more: whose it is and how much is used. What to do about it is in the list.
 	const second = words.missingLine() || numbers;
 	return (
 		<Button aria-expanded={open} className={styles.fold} hierarchy="tertiary" onClick={() => setOpen(!open)}>
