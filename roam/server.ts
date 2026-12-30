@@ -12,10 +12,12 @@ import { read } from "./reading.ts";
 export default defineFacet((host) => {
 	host.serve(
 		Usage,
-		(_params, _principal, _admitted, self) => ({
-			// Who is used up is written beside this Pi's fallback-rests, for its own chats alone.
-			read: (asked) => read(asked, (accounts) => noteUsedUp(self.registry(ServerRuntime).value.dataDir, [...accounts])),
-		}),
+		(_params, _principal, _admitted, self) => {
+			// Who is used up is written beside this Pi's fallback-rests, for its own chats alone. Taken here, not in `read`: a
+			// registry is given only while the service is set up.
+			const { dataDir } = self.registry(ServerRuntime).value;
+			return { read: (asked) => read(asked, (accounts) => noteUsedUp(dataDir, [...accounts])) };
+		},
 		{ admit: admitOwner },
 	);
 	serveHistory(host);
