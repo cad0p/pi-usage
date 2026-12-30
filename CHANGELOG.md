@@ -2,10 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.13.1] - 2026-12-30
+## [0.14.0] - 2026-12-30
 
 <!-- USER-EDITABLE SECTION START -->
+**New: Pi Roam's Usage panel says which window is which.** Every window that can still be used is a row with its name (5 hours, week, month), what is left and when it renews. An account that is used up is one line, and so is an API key.
+
+- **A line on each bar** shows where the bar would end now if you used the window evenly. A longer bar has some to spare; with a shorter one, at this pace, it runs out before it renews.
+- **Which account to use first:** one sentence names the account whose week or month has the most left over even use, from 25 points on. It never names an API key or a money budget.
+- English and German. A page that is open during the update needs a reload.
+
 **Fixed: History in Pi Roam went on without your new answers.** In 0.13.0, once every chat had been read, new answers were counted in four chats only, and a few empty or unreadable chats could hold up all the others. Now every chat is read again when it has something new. The page also no longer says how many chats the whole server has.
+
+**Antigravity's windows say how long they last:** `piquota --json` has `windowSeconds` for its 5 hours, day and week.
 <!-- USER-EDITABLE SECTION END -->
 
 
