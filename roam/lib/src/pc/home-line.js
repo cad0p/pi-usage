@@ -85,6 +85,30 @@ export function tightest(quota) {
   return windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
 }
 
+/** What a window is called, by its length; "" for one whose provider gives it a name of its own. */
+const RANK_NAMES = { "5h window": "5h", "Daily window": "day", "Weekly window": "week", "Monthly window": "month", "5h": "5h", weekly: "week", monthly: "month" };
+
+/**
+ * @param {{ label: string }} w
+ * @returns {"" | "5h" | "day" | "week" | "month"}
+ */
+export function windowName(w) {
+  return RANK_NAMES[w.label] ?? "";
+}
+
+/** The lengths a name alone settles. A month's doesn't: it is 28 to 31 days. */
+const NAMED_SECONDS = { "5h": 18_000, day: 86_400, week: 604_800 };
+
+/**
+ * How long a window lasts, in seconds: as its provider says, else by its name; null when neither tells.
+ *
+ * @param {{ label: string, windowSeconds?: number | null }} w
+ * @returns {number | null}
+ */
+export function windowLength(w) {
+  return w.windowSeconds && w.windowSeconds > 0 ? w.windowSeconds : (NAMED_SECONDS[windowName(w)] ?? null);
+}
+
 /**
  * The home page's one line.
  *

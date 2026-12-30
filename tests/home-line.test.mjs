@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homeLine, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE } from "../bb/home-line.js";
+import { homeLine, noPlanLine, NO_LIMITS, NO_MODEL_HINT, NO_MODEL_LINE, NOTHING_LINE, PAID_PER_USE, windowLength } from "../bb/home-line.js";
 
 // The live bodies, verbatim, read same-origin in the shared browser on :9333
 // (2026-12-20) from GET /api/v1/plugins/pi-usage/http/usage — the one endpoint
@@ -119,4 +119,13 @@ test("the reason the server gave is the sentence, never dropped for a generic on
   // replaces it with a generic line loses the cause the person needs.
   assert.equal(homeLine({ provider: "", reason: "expired" }, "The sign-in expired; sign in again."), "The sign-in expired; sign in again.");
   assert.equal(homeLine({ provider: "", reason: "expired" }, "  The sign-in expired; sign in again.  "), "The sign-in expired; sign in again.");
+});
+
+test("windowLength: as the provider says, else by a name that settles it, and a month's name doesn't", () => {
+  assert.equal(windowLength({ label: "Weekly window", windowSeconds: 600_000 }), 600_000);
+  assert.equal(windowLength({ label: "5h window", windowSeconds: null }), 18_000);
+  assert.equal(windowLength({ label: "Weekly window", windowSeconds: 0 }), 604_800);
+  assert.equal(windowLength({ label: "Monthly window", windowSeconds: null }), null);
+  assert.equal(windowLength({ label: "Fable" }), null);
+  assert.equal(windowLength({ label: "weekly" }), 604_800, "Antigravity's own short name");
 });

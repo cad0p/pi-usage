@@ -5,17 +5,176 @@
 	padding: var(--semantic-dimension-space-padding-large);
 }
 
-.account,
-.window {
+/* The accounts: one grid for the whole list, so names, bars, numbers and times stand in columns across accounts. Each window
+   is one row that says all of it, as T3 Code's limits do. */
+.provider {
 	display: grid;
+	grid-template-columns: max-content minmax(2.5rem, 1fr) max-content max-content;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.account,
+.head,
+.window {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+}
+
+.account {
+	row-gap: var(--semantic-dimension-space-gap-x-small);
+}
+
 .title {
+	grid-column: 1 / -1;
 	margin: 0;
-	font: var(--semantic-typography-ui-primary);
-	font-weight: var(--semantic-font-weight-ui-selected);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* An account's own line. It isn't on the columns: a long name takes the room its marks leave. */
+.head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-primary);
+}
+
+.name {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.tag {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.first {
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-small, 4px);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.end {
+	flex: none;
+	margin-inline-start: auto;
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.window {
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-primary);
+}
+
+.windowName {
+	color: var(--semantic-color-text-secondary);
+}
+
+.meter {
+	position: relative;
+}
+
+/* Where even use would have the bar end now. It stands out above and below the bar, in the text's colour with an edge in
+   the page's, so it shows on every bar colour, in light and in dark. */
+.even,
+.evenSample {
+	inline-size: 2px;
+	block-size: 0.75rem;
+	border-radius: 1px;
+	background: var(--semantic-color-text-primary);
+	box-shadow: 0 0 0 1px var(--semantic-color-background-canvas);
+	forced-color-adjust: none;
+}
+
+.even {
+	position: absolute;
+	inset-block-start: 50%;
+	translate: -50% -50%;
+}
+
+.evenLine {
+	flex-basis: 100%;
+}
+
+.evenSample {
+	display: inline-block;
+	margin-inline: 1px var(--semantic-dimension-space-gap-x-small);
+	vertical-align: -0.125rem;
+}
+
+.left[data-tone="danger"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.left,
+.renews {
+	text-align: end;
+	white-space: nowrap;
+}
+
+.usedUp {
+	grid-column: 1 / -1;
+	margin: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-negative);
+}
+
+.names {
+	grid-column: 1 / -1;
+	margin: 0;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.instead {
+	grid-column: 2 / 4;
+}
+
+.note {
+	grid-column: 2 / -1;
+	color: var(--semantic-color-text-secondary);
+}
+
+.advice {
+	margin: 0;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.colours {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.colour {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.dot {
+	inline-size: 0.5em;
+	block-size: 0.5em;
+	border-radius: 50%;
+	background: var(--tone);
 }
 
 .line {
@@ -37,24 +196,6 @@
 .bad {
 	composes: quiet;
 	color: var(--semantic-color-text-negative);
-}
-
-/* The same account in the side panel: the rows' small type, and closer together. */
-.narrow .window {
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.narrow .title {
-	font: var(--semantic-typography-ui-secondary);
-	font-weight: var(--semantic-font-weight-ui-selected);
-}
-
-.narrow .line {
-	column-gap: var(--semantic-dimension-space-gap-small);
-	row-gap: 0;
-	font: var(--semantic-typography-ui-tertiary);
-	font-variant-numeric: tabular-nums;
-	color: var(--semantic-color-text-secondary);
 }
 
 /* The ring: a round meter. Green, yellow and red are Elanor's own, by the pi CLI's rule (contract.ts, Tone). */
@@ -81,16 +222,19 @@
 }
 
 .ring,
+.dot,
 .bar {
 	--tone: var(--semantic-color-icon-positive);
 }
 
 .ring[data-tone="warn"],
+.dot[data-tone="warn"],
 .bar[data-tone="warn"] {
 	--tone: var(--semantic-color-border-warning);
 }
 
 .ring[data-tone="danger"],
+.dot[data-tone="danger"],
 .bar[data-tone="danger"] {
 	--tone: var(--semantic-color-border-negative);
 }
@@ -102,12 +246,6 @@
 /* Nothing left would be an empty ring: its track says so. */
 .ring[data-tone="danger"] .ringTrack {
 	stroke: color-mix(in srgb, var(--tone) 30%, transparent);
-}
-
-.here {
-	margin-inline-start: var(--semantic-dimension-space-gap-small);
-	font: var(--semantic-typography-ui-tertiary);
-	color: var(--semantic-color-text-secondary);
 }
 
 .ring[data-tone="none"] .ringTrack {
@@ -201,8 +339,12 @@ section:has(> .section) {
 
 .foldMore {
 	flex-basis: 100%;
-	white-space: normal;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
 }
 
 .chevron {
@@ -221,58 +363,15 @@ section:has(> .section) {
 	block-size: var(--semantic-dimension-size-icon);
 }
 
-/* Three accounts of two windows fit a phone; more scroll here, and the chats keep the rest. */
+/* Five accounts of two windows fit a phone; more scroll here, and the chats keep the rest. */
 .list {
 	display: grid;
-	gap: var(--semantic-dimension-space-gap-medium);
-	max-block-size: 44dvb;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-block-size: 50dvb;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
 	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
-}
-
-/* A provider with many accounts. Its line opens downwards, so its arrow points down until it is open. */
-.many {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.manyFold {
-	padding-inline: 0;
-	font-weight: var(--semantic-font-weight-ui-selected);
-	color: var(--semantic-color-text-primary);
-}
-
-.manyFold .foldEnd {
-	color: var(--semantic-color-text-secondary);
-}
-
-.manyFold .chevron {
-	rotate: 0deg;
-}
-
-.manyFold[aria-expanded="true"] .chevron {
-	rotate: 180deg;
-}
-
-.one {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	font: var(--semantic-typography-ui-secondary);
-	color: var(--semantic-color-text-primary);
-}
-
-.oneNote {
-	flex-basis: 100%;
-	padding-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
-	font: var(--semantic-typography-ui-tertiary);
-}
-
-.one .foldEnd {
-	color: var(--semantic-color-text-secondary);
 }
 
 @media (width < 48rem) {

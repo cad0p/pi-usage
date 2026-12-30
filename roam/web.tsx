@@ -17,15 +17,16 @@ import {
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useState } from "react";
-import { Account, sentenceOf } from "./accounts.tsx";
+import { Accounts } from "./accounts.tsx";
 import { Usage } from "./contract.ts";
 import { ChatAccount } from "./chat.tsx";
 import { HistoryPane } from "./history-pane.tsx";
 import { NOT_YOURS, SLASH } from "./host.ts";
-import { publish, shownOf, useLatest } from "./latest.ts";
+import { publish, useLatest } from "./latest.ts";
 import { messages, usagePlugin } from "./plugin.ts";
 import { UsageSection } from "./section.tsx";
 import styles from "./usage.module.css";
+import { useWords } from "./words.ts";
 
 /** How often the numbers are read again while the page shows. The relay asks the providers at most once a minute. */
 const AGAIN_MS = 5 * 60_000;
@@ -77,7 +78,7 @@ function UsageHold() {
 					History
 				</Button>
 			</div>
-			{seen === "now" ? <Accounts {...reading} /> : <HistoryPane />}
+			{seen === "now" ? <Now {...reading} /> : <HistoryPane />}
 		</SheetFrame>
 	) : null;
 }
@@ -112,19 +113,16 @@ function useReading(): Reading {
 	return { read, pending, error };
 }
 
-function Accounts({ read, pending, error }: Reading) {
+function Now({ read, pending, error }: Reading) {
 	const latest = useLatest();
-	const { allowed, found, chat } = latest;
-	const mine = shownOf(latest).account;
+	const words = useWords(latest);
+	const { allowed, found } = latest;
 	useEffect(() => read(false), [read]);
 	if (!allowed) return <p className={styles.quiet}>{NOT_YOURS}</p>;
 	return (
 		<div className={styles.accounts} data-pc-usage="">
 			{error === undefined ? null : <p className={styles.bad}>{error}</p>}
-			{(found === undefined && error === undefined) || found?.problem ? <p className={styles.quiet}>{sentenceOf(latest)}</p> : null}
-			{found?.accounts.map((account) => (
-				<Account account={account} here={chat !== undefined && account === mine} key={account.id} />
-			))}
+			{found === undefined && error !== undefined ? null : <Accounts full latest={latest} words={words} />}
 			{found === undefined && error === undefined ? null : (
 				<div>
 					<Button disabled={pending} onClick={() => read(true)}>

@@ -11,7 +11,7 @@
 import { existsSync } from "node:fs";
 import { answerOf } from "./answer.ts";
 import type { UsageAnswer } from "./contract.ts";
-import { gateAccounts } from "./gate.ts";
+import { gateAccounts, withNames } from "./gate.ts";
 import { gateUsage } from "./lib/src/pc/gate-usage.js";
 import { readRelay } from "./lib/src/pc/relay-read.js";
 import { lastKept, REASON_TEXT } from "./lib/src/pc/relay-usage.js";
@@ -27,11 +27,11 @@ export async function read({ fresh }: { readonly fresh: boolean }): Promise<Usag
 	// THE SWITCH IS READ FIRST, and nothing below it runs while the file is there: no relay is asked, so no relay's silence
 	// can be printed. The three states this page can be in are the gate's, and each has its own sentence.
 	if (relayOff()) {
-		const { accounts, read: listRead, named } = await gateAccounts();
+		const { accounts, read: listRead, named, called } = await gateAccounts();
 		if (accounts.length === 0) return { accounts: [], problem: gateProblem(listRead, named) };
 		// Every number here came from the account's own provider through the gate, so a provider answer the page could not
 		// read is worded as that, never as a relay's (GATE_UNREADABLE).
-		return await answerOf(await withGate(undefined, accounts, fresh), GATE_UNREADABLE);
+		return await answerOf(withNames(await withGate(undefined, accounts, fresh), called), { ...GATE_UNREADABLE, models: called.models });
 	}
 	let error: unknown;
 	const relay = readRelay(SOCKET, fresh ? `${USAGE_PATH}?refresh=1` : USAGE_PATH)
@@ -39,10 +39,11 @@ export async function read({ fresh }: { readonly fresh: boolean }): Promise<Usag
 		.catch((failed: unknown) => {
 			error = failed ?? new Error("the relay's usage read failed");
 		});
-	const { accounts, relayed } = await gateAccounts();
-	const answer = accounts.length === 0 ? await relay : await withGate(relay, accounts, fresh);
-	if (error === undefined) return await answerOf(answer);
-	const ours = accounts.length === 0 ? [] : (await answerOf(answer)).accounts;
+	const { accounts, relayed, called } = await gateAccounts();
+	const answer = withNames(accounts.length === 0 ? await relay : await withGate(relay, accounts, fresh), called);
+	const copy = { models: called.models };
+	if (error === undefined) return await answerOf(answer, copy);
+	const ours = accounts.length === 0 ? [] : (await answerOf(answer, copy)).accounts;
 	// A slice whose relay is gone, with no account left on it, lacks nothing.
 	if (ours.length > 0 && !relayed && !existsSync(SOCKET)) return { accounts: ours, problem: "" };
 	// Only a relay that did not answer is called silent: an answer that could not be read is another sentence.

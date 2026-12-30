@@ -1,7 +1,8 @@
 // What the page draws, made from the relay's answer: pi-usage's own provider parsers, the pi CLI's colour rule and the
 // home card's sentences (lib/, vendored from src/). No socket here, so it is one test.
 import type { AccountUsage, Tone, UsageAnswer } from "./contract.ts";
-import { noPlanLine, resetText, tightest } from "./lib/src/pc/home-line.js";
+import { noPlanLine, tightest, windowLength, windowName } from "./lib/src/pc/home-line.js";
+import { windowRank } from "./lib/src/model.js";
 import { nameOf, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey } from "./lib/src/render/theme.js";
@@ -15,7 +16,11 @@ type Relayed = Row["shares"][number];
 
 /** A wording this page may differ by piercloud: the one reason whose own words name the relay, "unreadable", is worded
  * by the caller (switch.ts, GATE_UNREADABLE) on a piercloud where the numbers came from the providers themselves. */
-export type Copy = { readonly unreadable?: string };
+export type Copy = {
+	readonly unreadable?: string;
+	/** What the model list calls each account now, by id: a renamed one is in no rule. */
+	readonly models?: Readonly<Record<string, string>>;
+};
 
 /** The name the relay gives this account's entry in Pi Roam's model list (pc-tenant modelsjson.go, accountName). */
 function modelNameOf({ id, provider, label, nickname, number }: Relayed): string {
@@ -34,7 +39,18 @@ function topOf({ id, provider, quota }: Relayed) {
 	const spent = provider === "mistral" ? quota?.windows.filter((w) => w.id === budgetOf(id)) : undefined;
 	const closest = tightest(spent?.length ? { windows: spent } : quota);
 	const left = closest === null ? undefined : leftOf(closest);
-	return closest === null || left === undefined ? {} : { top: { label: closest.label, ...left, reset: resetText(closest) } };
+	return closest === null || left === undefined ? {} : { top: { window: closest.id, ...left } };
+}
+
+/** "Claude · Account 2" as its row under "Claude" is called, not "Claude · 2"; a nickname stays. */
+function titleOf({ title, nickname, number, shares, quota, label, provider }: Row): string {
+	const alone = title === (quota?.label || label || provider);
+	return alone || nickname !== "" || shares.length > 1 ? title : `${quota?.label || label || provider} · Account ${number}`;
+}
+
+function renewsIn(resetsAt: string | null | undefined) {
+	const at = Date.parse(resetsAt ?? "");
+	return Number.isFinite(at) ? { renewsIn: Math.max(0, Math.round((at - Date.now()) / 1000)) } : {};
 }
 
 function drawn(usage: Row, copy: Copy): AccountUsage {
@@ -45,18 +61,29 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 	const stale = staleLine(usage);
 	return {
 		id: usage.id,
-		title: usage.title,
+		title: titleOf(usage),
 		provider: quota?.label || usage.label || usage.provider,
 		name: usage.shares.length > 1 ? usage.shares.map(nameOf).join(" · ") : usage.nickname || `Account ${usage.number}`,
 		plan: quota?.plan ?? "",
-		chats: usage.shares.map((one) => ({ model: modelNameOf(one), ...topOf(one) })),
+		chats: usage.shares.map((one) => ({ model: copy.models?.[one.id] ?? modelNameOf(one), ...topOf(one) })),
 		windows: (quota?.windows ?? []).map((w) => {
 			const left = leftOf(w);
-			const parts = [left === undefined ? "" : `${left.percent}% left`, resetText(w), w.note ?? ""];
-			const text = parts.filter((part) => part !== "").join(" · ");
-			return { id: w.id, label: w.label, ...(left === undefined ? {} : { left }), text };
+			// Claude's "severity normal" is the colour in other words.
+			const note = w.note?.startsWith("severity ") ? "" : (w.note ?? "");
+			const lasts = windowLength(w);
+			return {
+				id: w.id,
+				name: windowName(w),
+				label: w.label.replace(/ window$/, ""),
+				...(left === undefined ? {} : { left }),
+				...renewsIn(w.resetsAt),
+				...(lasts === null ? {} : { lasts: Math.max(1, Math.round(lasts)) }),
+				lapses: usage.kind !== "key" && w.money !== true && [2, 3].includes(windowRank(w)),
+				note,
+			};
 		}),
 		...topOf(usage),
+		key: usage.kind === "key" && failed === "" && reason === "" && (quota?.windows ?? []).length === 0,
 		note: stale || reason || failed || quota?.note || noPlanLine(usage, quota),
 		stale,
 		bad: failed !== "" || (reason !== "" && usage.reason !== "unsupported" && usage.reason !== "unanswered"),
