@@ -229,7 +229,7 @@ test("the Pi Roam plugin in the npm package stands alone and sends no e-mail add
   const { answerOfRows } = await import(pathToFileURL(join(folder, "answer.ts")).href);
   const { read } = reader({ codex: (at) => [good("codex", at, { slot: "2-person@example.com" })] });
   const answer = answerOfRows(await read());
-  assert.equal(answer.accounts[0].top.percent, 60);
+  assert.equal(answer.accounts[0].top.percent, 40);
   assert.doesNotMatch(JSON.stringify(answer), /@example/);
 
   const out = execFileSync(process.execPath, [join(folder, "ask.mjs")], {

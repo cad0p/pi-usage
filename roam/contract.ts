@@ -11,14 +11,24 @@ const Percent = unsafe<number>({ type: "number", minimum: 0, maximum: 100 });
 
 const Window = obj({
 	id: str(),
+	/** By its length, so every provider's week is called the same and in the reader's language; "" goes by `label`. */
+	name: oneOf("", "5h", "day", "week", "month"),
 	label: str(),
-	/** Percent left, as the pi CLI counts; absent when the provider gave none (`text` then says what it did give). */
-	left: opt(obj({ percent: Percent, tone: Tone })),
-	text: str(),
+	/** Percent used, 100 only when it is used up; absent when the provider gave none (`note` then says what it did give). */
+	used: opt(obj({ percent: Percent, tone: Tone })),
+	/** Seconds until it renews, counted from this answer; absent when the provider didn't say. */
+	renewsIn: opt(int({ min: 0 })),
+	/** Seconds from one renewal to the next; absent when nobody knows. */
+	lasts: opt(int({ min: 1 })),
+	/** A plan's week or month: what isn't used by its end is lost. Not money, and not hours or a day, which come back all the time. */
+	lapses: bool(),
+	note: str(),
 });
 
-/** An account's window closest to its limit: what the ring and the closed line show. */
-const Top = obj({ label: str(), percent: Percent, tone: Tone, reset: str() });
+export type UsageWindow = Static<typeof Window>;
+
+/** An account's window closest to its limit, and how much of it is used: what the ring shows. */
+const Top = obj({ window: str(), percent: Percent, tone: Tone });
 
 const Account = obj({
 	id: str(),
@@ -33,6 +43,8 @@ const Account = obj({
 	 */
 	chats: arr(obj({ model: str(), top: opt(Top) })),
 	windows: arr(Window),
+	/** An API key: paid by use, so it has no windows, and that is no fault. */
+	key: bool(),
 	/** Absent when the account reports no percentage. */
 	top: opt(Top),
 	note: str(),
@@ -52,7 +64,7 @@ export type UsageAnswer = Static<typeof Answer>;
 
 /** Owners only (server.ts): the accounts are theirs. */
 export const Usage = usagePlugin.remote("usage", {
-	version: 4,
+	version: 6,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

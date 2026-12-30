@@ -73,6 +73,7 @@ shuvquota, and it never writes to a credential file.
   | Path | What |
   | --- | --- |
   | `~/.cache/pi-quota/usage.json` | the report cache, with each family's own fetch time |
+  | `~/.pi/agent/used-up/` | which accounts are used up and until when, from the reads made anyway; [pi-fallback-provider](https://github.com/cad0p/pi-fallback-provider) reads it, so a chat asks a used-up account once and never moves to one. In Pi Roam it is in the Pi's own data folder. No token, no e-mail address |
   | `~/.cache/pi-quota/local-sessions.json` | per-session-file offsets and open token days |
   | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/pi-usage/totals.json`, `tokens-YYYY-MM.json` | frozen token history, plus `.corrupt-<ts>` backups for corrupt files |
   | `~/.cache/pi-quota/refresh-state.json` | each family's own refresh clock |
@@ -228,7 +229,7 @@ is reachable again.
 ## Commands
 
 ```bash
-piquota                 # boxed panel: ring, bar, % left, "reset in 3h 12m"
+piquota                 # boxed panel: ring, bar, % used, "reset in 3h 12m"
 piquota claude codex    # only these families
 piquota github-actions  # GitHub Actions minutes (explicit opt-in; aliases: gh, actions)
 piquota --json          # normalized report (for rp-host, scripts, and automations)
@@ -258,11 +259,11 @@ piquota stats --json --month 2026-11
 piquota stats --rebuild-totals  # recompute totals.json from the frozen month files
 ```
 
-Colours: green above 50% remaining, yellow 20–50%, red below 20%.
+Every surface shows what is used, not what is left. Colours: green under 50% used, yellow 50–80%, red over 80%.
 
 **Which window the ring shows:** always the **shortest** one (5h/session first,
 then daily, weekly, monthly), because that is the limit you hit first. A weekly
-window at 31% left is more consumed, but a 5h window at 97% is what answers "can
+window at 69% used is more consumed, but a 5h window at 3% is what answers "can
 I keep working right now". Ties inside the same rank go to the tightest window,
 so Antigravity's two 5h groups resolve to whichever is more consumed. The rule
 lives in `selectPrimaryWindow()` (`src/model.js`), the CLI stamps
@@ -890,6 +891,8 @@ src/local/history.js           frozen local-day history: month files + all-time 
 src/model.js                   window normalization, percent and reset parsing
 src/render/{theme,panel}.js    colors, thresholds, rings, bars, boxed panel
 src/cache.js                   report cache at ~/.cache/pi-quota/usage.json
+src/pc/used-up.js              which accounts are used up, at <agent dir>/used-up/<account>.json
+src/note-report.js             the same from the CLI's own report
 src/overlay-keys.js            raw key decoding for /usage: legacy and kitty keyboard encodings
 src/plain-usage.js             the accounts of this machine as rows for Pi Roam (roam/plain)
 src/omarchy/record.js          pure mapping from the report to Omarchy usage records
@@ -926,7 +929,7 @@ extensions/quota-panel.ts      Pi TUI line and /usage
 ## Tests
 
 ```bash
-node --test tests/*.test.mjs     # 546 tests, fake tokens only, no network
+node --test tests/*.test.mjs     # 562 tests, fake tokens only, no network
 ```
 
 Modules covered: `auth.json` parsing and de-duplication, the Claude Code store

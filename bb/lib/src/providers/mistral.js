@@ -135,8 +135,8 @@ function toWindows(budgets, now, payg) {
     if (amount) notes.push(`of ${amount}`);
     const paygOn = typeof entry.payg_enabled === "boolean" ? entry.payg_enabled : (id === "vibe" ? payg.vibe : payg.api) === true;
     if (paygOn) notes.push(PAYG);
-    windows.push(
-      buildWindow({
+    windows.push({
+      ...buildWindow({
         id,
         label,
         usedPercent: entry.usage_percentage,
@@ -145,7 +145,9 @@ function toWindows(budgets, now, payg) {
         note: notes.length > 0 ? notes.join(" · ") : null,
         now,
       }),
-    );
+      // A budget, not a plan's allowance: what isn't spent isn't lost (roam/answer.ts, lapses).
+      money: true,
+    });
   }
   return windows;
 }

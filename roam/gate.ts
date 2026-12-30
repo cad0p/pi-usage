@@ -32,10 +32,29 @@ async function json(name: string, key: string): Promise<{ doc: Record<string, an
 	}
 }
 
-export async function gateAccounts(): Promise<{ accounts: GateAccount[]; relayed: boolean; read: boolean; named: number }> {
-	const [rowsFile, modelsFile] = await Promise.all([json("accounts.json", "rows"), json("models.json", "providers")]);
+/** What the model list calls an account, without the name the person gave it: the provider, and what the id says. */
+function ungiven(shown: string, name: string | undefined): string {
+	if (!name || !shown.endsWith(name + ")")) return shown;
+	const at = shown.lastIndexOf(" (", shown.length - name.length - 1);
+	return at < 0 ? shown : shown.slice(0, at);
+}
+
+/** What the person calls their accounts, by id, and what Pi Roam's model list calls every account (pc-piroam-config). */
+export type Called = { readonly names: Readonly<Record<string, string>>; readonly models: Readonly<Record<string, string>> };
+
+/** A usage answer with those names in it, whoever read the numbers. */
+export function withNames(answer: any, { names }: Called): any {
+	if (!Array.isArray(answer?.accounts)) return answer;
+	return { ...answer, accounts: answer.accounts.map((one: any) => (Object.hasOwn(names, one?.provider) ? { ...one, nickname: names[one.provider] } : one)) };
+}
+
+export async function gateAccounts(): Promise<{ accounts: GateAccount[]; relayed: boolean; read: boolean; named: number; called: Called }> {
+	const [rowsFile, modelsFile, namesFile] = await Promise.all([json("accounts.json", "rows"), json("models.json", "providers"), json("account-names.json", "names")]);
 	const { rows } = rowsFile.doc;
 	const { providers } = modelsFile.doc;
+	const words = (from: Record<string, unknown>) => Object.fromEntries(Object.entries(from).filter((one): one is [string, string] => typeof one[1] === "string"));
+	const names = words(namesFile.doc.names ?? {});
+	const models = words(Object.fromEntries(Object.entries<{ name?: unknown }>(providers ?? {}).map(([id, entry]) => [id, entry?.name])));
 	const read = rowsFile.ok && modelsFile.ok;
 	const keyOf = (entry: any) => String(entry?.apiKey ?? "");
 	const held = Object.entries<{ accounts?: { id: string }[] }>(rows ?? {}).flatMap(([slot, row]) =>
@@ -45,7 +64,7 @@ export async function gateAccounts(): Promise<{ accounts: GateAccount[]; relayed
 			if (!keyOf(entry).startsWith("!cat ")) return [];
 			const standIn = (await text(join("stand-ins", id)))?.trim();
 			if (!standIn) return [];
-			const shown = entry.name ?? "";
+			const shown = ungiven(entry.name ?? "", names[id]);
 			// pi's own rule for a Claude sign-in: its token says so. ChatGPT and Copilot have nothing else.
 			const signIn = slot === "openai-codex" || slot === "github-copilot" || standIn.includes("sk-ant-oat");
 			return [{ id, slot, ...wordsOf(id, slot, shown), kind: signIn ? "subscription" : "key", standIn }];
@@ -58,5 +77,5 @@ export async function gateAccounts(): Promise<{ accounts: GateAccount[]; relayed
 	const named = Object.values<{ accounts?: unknown[] }>(rows ?? {}).reduce((sum, row) => sum + (row.accounts ?? []).length, 0);
 	// The accounts are read even when one of the two files failed: an account whose stand-in is there can still be asked,
 	// and `read` is what the page says its sentence from.
-	return { accounts: (await Promise.all(held)).flat(), relayed, read, named };
+	return { accounts: (await Promise.all(held)).flat(), relayed, read, named, called: { names, models } };
 }

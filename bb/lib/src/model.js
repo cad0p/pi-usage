@@ -16,6 +16,7 @@
  * @property {number | null} resetsInSec   Seconds until reset.
  * @property {number | null} windowSeconds Length of the window when known.
  * @property {string | null} note          Provider-specific extra context.
+ * @property {true} [money]                A budget in money: what isn't spent isn't lost.
  */
 
 /**

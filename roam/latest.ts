@@ -7,15 +7,17 @@ export type Latest = {
 	/** Owners only: for anyone else no place draws anything. */
 	readonly allowed: boolean;
 	readonly found: UsageAnswer | undefined;
+	/** When `found` came, by this device's clock: its windows count their seconds from here. */
+	readonly at: number;
 	/** What Pi Roam's model list calls the account of the chat on the screen, or of a new one on the start page (chat.tsx). */
 	readonly chat: string | undefined;
 };
 
-let latest: Latest = { allowed: true, found: undefined, chat: undefined };
+let latest: Latest = { allowed: true, found: undefined, at: 0, chat: undefined };
 const readers = new Set<() => void>();
 
 export function publish(change: Partial<Latest>): void {
-	latest = { ...latest, ...change };
+	latest = { ...latest, ...change, ...(change.found === undefined ? {} : { at: Date.now() }) };
 	for (const tell of readers) tell();
 }
 
@@ -35,8 +37,8 @@ export type Shown = {
 	readonly account: AccountUsage | undefined;
 	/** The window that stops this chat. */
 	readonly top: AccountUsage["top"];
-	/** How many other accounts still have room, when this one is nearly used up; else 0. */
-	readonly others: number;
+	/** The other accounts that still have room, when this one is nearly used up; else none. */
+	readonly others: readonly AccountUsage[];
 };
 
 /** Not nearly used up in any window (red, by the pi CLI's rule). */
@@ -52,5 +54,5 @@ export function shownOf({ found, chat }: Latest): Shown {
 			: accounts.find(({ chats }) => chats.some(({ model }) => model === chat));
 	const top = (account?.chats.find(({ model }) => model === chat) ?? account)?.top;
 	const room = accounts.filter((one) => one !== account && hasRoom(one));
-	return { account, top, others: top?.tone === "danger" ? room.length : 0 };
+	return { account, top, others: top?.tone === "danger" ? room : [] };
 }
