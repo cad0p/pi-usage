@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import { accountIdsOf } from "../src/note-report.js";
-import { noteUsedUp, USED_UP_FILE, usedUpUntil } from "../src/pc/used-up.js";
+import { noteUsedUp, USED_UP_DIR, usedUpUntil } from "../src/pc/used-up.js";
 
 const NOW = Date.parse("2027-01-10T10:00:00Z");
 const HOUR = 3_600_000;
@@ -29,23 +29,29 @@ test("a window that isn't the whole account's says nothing about it", () => {
 test("a read writes its own accounts anew and leaves the others", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pi-usage-used-up-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, USED_UP_FILE);
-  const held = () => JSON.parse(readFileSync(file, "utf-8"));
+  const folder = join(dir, USED_UP_DIR);
+  const names = () => readdirSync(folder).sort();
 
   noteUsedUp(dir, [{ id: "a", quota: quota("claude", window("5h", 10, 2)) }], NOW);
-  assert.throws(held, "nothing to say, so no file");
+  assert.throws(names, "nothing to say, so no folder");
   const spent = quota("claude", window("5h", 100, 2));
-  noteUsedUp(dir, [{ id: "a", quota: spent }, { id: "b", quota: spent }], NOW);
-  assert.deepEqual(held(), { a: { until: NOW + 2 * HOUR, at: NOW }, b: { until: NOW + 2 * HOUR, at: NOW } });
-  assert.equal(statSync(file).mode & 0o777, 0o600);
-  // "a" works again before its time; "b" got no numbers this time.
-  noteUsedUp(dir, [{ id: "a", quota: quota("claude", window("5h", 3, 5)) }, { id: "b", quota: { ...spent, ok: false } }], NOW + HOUR);
-  assert.deepEqual(Object.keys(held()), ["b"]);
-  noteUsedUp(dir, [], NOW + 3 * HOUR);
-  assert.deepEqual(held(), {});
-  writeFileSync(file, "{ broken");
   noteUsedUp(dir, [{ id: "a", quota: spent }], NOW);
-  assert.deepEqual(Object.keys(held()), ["a"]);
+  // Another read, by another program, of another account.
+  noteUsedUp(dir, [{ id: "b/c", quota: spent }], NOW);
+  assert.deepEqual(names(), ["a.json", "b%2Fc.json"]);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, "b%2Fc.json"), "utf-8")), { account: "b/c", until: NOW + 2 * HOUR, at: NOW });
+  assert.equal(statSync(join(folder, "a.json")).mode & 0o777, 0o600);
+  // "a" works again before its time; "b/c" got no numbers this time.
+  noteUsedUp(dir, [{ id: "a", quota: quota("claude", window("5h", 3, 5)) }, { id: "b/c", quota: { ...spent, ok: false } }], NOW + HOUR);
+  assert.deepEqual(names(), ["b%2Fc.json"]);
+});
+
+test("a folder that can't be written is no error", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-usage-used-up-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, USED_UP_DIR), "a file in its place");
+  const spent = quota("claude", window("5h", 100, 2));
+  assert.doesNotThrow(() => noteUsedUp(dir, [{ id: "a", quota: spent }, { id: "b", quota: quota("claude", window("5h", 1, 2)) }], NOW));
 });
 
 test("a result is named as in auth.json, and Claude Code's own sign-in isn't there", () => {

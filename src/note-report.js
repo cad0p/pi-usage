@@ -1,4 +1,4 @@
-/** The used-up file (pc/used-up.js) as the pi CLI and piquota write it: from the engine's results, by family and slot. */
+/** The used-up files (pc/used-up.js) as the pi CLI and piquota write it: from the engine's results, by family and slot. */
 
 import { FAMILY_BY_PROVIDER } from "./auth/pi-auth.js";
 import { resolveAgentDir } from "./local/history.js";
