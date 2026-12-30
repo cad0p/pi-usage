@@ -1,6 +1,6 @@
 // How the accounts are drawn, the same in the sheet and in the side panel, and the ring. Every window of an account is a
-// row that says its name, what is left and when it renews. The layout is T3 Code's Usage limits (pingdotgg/t3code, MIT;
-// the idea, none of its code). Numbers and colours are the pi CLI's: percent left, bars that empty, green, yellow and red.
+// row that says its name, how much is used and when it renews. The layout is T3 Code's Usage limits (pingdotgg/t3code, MIT;
+// the idea, none of its code). Numbers and colours are those of the pi CLI's /usage: percent used, bars that fill, green, yellow and red.
 import { Meter } from "@earendil-works/elanor-react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
 import { type Latest, shownOf } from "./latest.ts";
@@ -135,30 +135,30 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 type WindowRowProps = { readonly window: UsageWindow; readonly name: string; readonly renews: string; readonly full: boolean; readonly words: Words };
 
 function WindowRow({ window, name, renews, full, words }: WindowRowProps) {
-	const { left, note } = window;
+	const { used, note } = window;
 	const even = words.evenOf(window);
 	return (
 		<div className={styles.window}>
 			<span className={styles.windowName}>{name}</span>
-			{left === undefined ? (
+			{used === undefined ? (
 				<span className={styles.instead}>{note}</span>
 			) : (
 				<>
 					<div className={styles.meter}>
-						<Meter.Root aria-label={name} value={left.percent}>
+						<Meter.Root aria-label={name} value={used.percent}>
 							<Meter.Track>
-								<Meter.Indicator className={styles.bar} data-tone={left.tone} />
+								<Meter.Indicator className={styles.bar} data-tone={used.tone} />
 							</Meter.Track>
 						</Meter.Root>
 						{even === undefined ? null : <span aria-label={words.t("even", even)} className={styles.even} data-pc-usage-even={even} role="img" style={{ insetInlineStart: `${even}%` }} />}
 					</div>
-					<span className={styles.left} data-tone={left.tone}>
-						{words.t("left", left.percent)}
+					<span className={styles.used} data-tone={used.tone}>
+						{words.t("used", used.percent)}
 					</span>
 				</>
 			)}
 			<span className={styles.renews}>{renews}</span>
-			{full && left !== undefined && note !== "" ? <span className={styles.note}>{note}</span> : null}
+			{full && used !== undefined && note !== "" ? <span className={styles.note}>{note}</span> : null}
 		</div>
 	);
 }
@@ -167,14 +167,14 @@ function WindowRow({ window, name, renews, full, words }: WindowRowProps) {
 function barsOf(account: AccountUsage): readonly UsageWindow[] {
 	const out = waitsFor(account);
 	if (out !== undefined && usedUpOf(account) === undefined) return [];
-	return rowsOf(account).filter((window) => window !== out && window.left !== undefined);
+	return rowsOf(account).filter((window) => window !== out && window.used !== undefined);
 }
 
 /** What the three colours mean and, when a bar has one, its line for even use: once, under the list. */
 function Colours({ lines, words: { t } }: { readonly lines: boolean; readonly words: Words }) {
 	return (
 		<p className={styles.colours}>
-			{(["over", "between", "under"] as const).map((name, at) => (
+			{(["under", "between", "over"] as const).map((name, at) => (
 				<span className={styles.colour} key={name}>
 					<span aria-hidden="true" className={styles.dot} data-tone={(["ok", "warn", "danger"] as const)[at]} />
 					{t(name)}
@@ -190,7 +190,7 @@ function Colours({ lines, words: { t } }: { readonly lines: boolean; readonly wo
 	);
 }
 
-/** A meter bent into an icon: what the open chat's account has left. The green dot: that is little, others have room. */
+/** A meter bent into an icon: how much of the open chat's account is used. The green dot: nearly all of it, and others have room. */
 export function Ring({ latest }: { readonly latest: Latest }) {
 	const { top, others } = shownOf(latest);
 	const percent = top?.percent;

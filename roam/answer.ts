@@ -28,18 +28,19 @@ function modelNameOf({ id, provider, label, nickname, number }: Relayed): string
 	return nickname === "" ? `${label} ${number}` : `${label} (${nickname})`;
 }
 
-function leftOf(w: { readonly usedPercent?: number | null; readonly remainingPercent?: number | null }) {
-	const left = w.remainingPercent ?? (typeof w.usedPercent === "number" ? 100 - w.usedPercent : null);
-	if (left === null) return undefined;
-	return { percent: Math.min(100, Math.max(0, Math.round(left))), tone: thresholdKey(left) as Tone };
+/** 100 only when nothing at all is left: the page then says "used up". */
+function usedOf(w: { readonly usedPercent?: number | null; readonly remainingPercent?: number | null }) {
+	const used = w.usedPercent ?? (typeof w.remainingPercent === "number" ? 100 - w.remainingPercent : null);
+	if (used === null) return undefined;
+	return { percent: used >= 100 ? 100 : Math.min(99, Math.max(0, Math.round(used))), tone: thresholdKey(100 - used) as Tone };
 }
 
 /** The window that stops this account: the one closest to its limit, of those its calls are charged to. */
 function topOf({ id, provider, quota }: Relayed) {
 	const spent = provider === "mistral" ? quota?.windows.filter((w) => w.id === budgetOf(id)) : undefined;
 	const closest = tightest(spent?.length ? { windows: spent } : quota);
-	const left = closest === null ? undefined : leftOf(closest);
-	return closest === null || left === undefined ? {} : { top: { window: closest.id, ...left } };
+	const used = closest === null ? undefined : usedOf(closest);
+	return closest === null || used === undefined ? {} : { top: { window: closest.id, ...used } };
 }
 
 /** "Claude · Account 2" as its row under "Claude" is called, not "Claude · 2"; a nickname stays. */
@@ -67,7 +68,7 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 		plan: quota?.plan ?? "",
 		chats: usage.shares.map((one) => ({ model: copy.models?.[one.id] ?? modelNameOf(one), ...topOf(one) })),
 		windows: (quota?.windows ?? []).map((w) => {
-			const left = leftOf(w);
+			const used = usedOf(w);
 			// Claude's "severity normal" is the colour in other words.
 			const note = w.note?.startsWith("severity ") ? "" : (w.note ?? "");
 			const lasts = windowLength(w);
@@ -75,7 +76,7 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 				id: w.id,
 				name: windowName(w),
 				label: w.label.replace(/ window$/, ""),
-				...(left === undefined ? {} : { left }),
+				...(used === undefined ? {} : { used }),
 				...renewsIn(w.resetsAt),
 				...(lasts === null ? {} : { lasts: Math.max(1, Math.round(lasts)) }),
 				lapses: usage.kind !== "key" && w.money !== true && [2, 3].includes(windowRank(w)),
