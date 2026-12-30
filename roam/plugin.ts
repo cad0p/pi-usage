@@ -73,7 +73,7 @@ export const messages = usagePlugin.messages({
 		almostGone: (window: string, time: string) => `Für diesen Chat fast aufgebraucht: ${window}${time === "" ? "" : `, erneuert in ${time}`}.`,
 		oneHasRoom: (account: string) => `${account} hat noch Platz.`,
 		haveRoom: (accounts: string) => `${accounts} haben noch Platz.`,
-		andMore: (accounts: string, more: number) => `${accounts} und ${more} weitere`,
+		andMore: (accounts: string, more: number) => `${accounts} und ${more} ${more === 1 ? "weiteres" : "weitere"}`,
 		accounts: (provider: string, count: number) => `${provider} · ${count} Konten`,
 		apiKey: "API-Schlüssel, nach Verbrauch",
 		noNumbers: "keine Zahlen",

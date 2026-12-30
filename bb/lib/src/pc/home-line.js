@@ -86,7 +86,7 @@ export function tightest(quota) {
 }
 
 /** What a window is called, by its length; "" for one whose provider gives it a name of its own. */
-const RANK_NAMES = { "5h window": "5h", "Daily window": "day", "Weekly window": "week", "Monthly window": "month" };
+const RANK_NAMES = { "5h window": "5h", "Daily window": "day", "Weekly window": "week", "Monthly window": "month", "5h": "5h", weekly: "week", monthly: "month" };
 
 /**
  * @param {{ label: string }} w

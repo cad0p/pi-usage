@@ -80,6 +80,9 @@ function shortGroup(groupName) {
   return groupName.split(/\s+/)[0] || "Models";
 }
 
+/** How long a bucket lasts, by the window it names. A month's name doesn't settle it. */
+const WINDOW_SECONDS = { "5h": 18_000, daily: 86_400, weekly: 604_800 };
+
 /**
  * @param {Record<string, unknown>} bucket
  * @param {{ groupName: string, multiGroup: boolean }} context
@@ -104,6 +107,7 @@ function windowFromBucket(bucket, context, now) {
     label: `${tag}${kind}`,
     remainingPercent: clampPercent(remainingFraction * 100),
     resetsAt: stringValue(bucket.resetTime),
+    windowSeconds: WINDOW_SECONDS[mapped.id],
     note: [displayName, description].filter(Boolean).join(" — ") || null,
     now,
   });

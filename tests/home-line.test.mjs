@@ -127,4 +127,5 @@ test("windowLength: as the provider says, else by a name that settles it, and a 
   assert.equal(windowLength({ label: "Weekly window", windowSeconds: 0 }), 604_800);
   assert.equal(windowLength({ label: "Monthly window", windowSeconds: null }), null);
   assert.equal(windowLength({ label: "Fable" }), null);
+  assert.equal(windowLength({ label: "weekly" }), 604_800, "Antigravity's own short name");
 });

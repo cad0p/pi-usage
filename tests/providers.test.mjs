@@ -137,6 +137,7 @@ test("antigravity: labels multi-group buckets and always sends the CLI user agen
   assert.ok(window);
   assert.ok(Math.abs((window.usedPercent ?? 0) - 1.77) < 0.001, `usedPercent was ${window.usedPercent}`);
   assert.equal(window.resetsAt, new Date("2030-01-08T08:06:47Z").toISOString());
+  assert.equal(window.windowSeconds, 604_800);
 
   const headers = /** @type {Record<string, string>} */ (calls[0].init.headers);
   assert.match(headers["User-Agent"], /^antigravity\/cli\//);
