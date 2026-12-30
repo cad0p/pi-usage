@@ -13,6 +13,8 @@ export const NO_ACCOUNT_LINE = "No account is connected yet.";
 
 type Row = Awaited<ReturnType<typeof rowsFromRelay>>[number];
 type Relayed = Row["shares"][number];
+/** Gets the accounts of a read that answered, each with its numbers. */
+export type Seen = (accounts: readonly Pick<Relayed, "id" | "quota">[]) => void;
 
 /** A wording this page may differ by piercloud: the one reason whose own words name the relay, "unreadable", is worded
  * by the caller (switch.ts, GATE_UNREADABLE) on a piercloud where the numbers came from the providers themselves. */
@@ -96,6 +98,9 @@ export function answerOfRows(rows: Row[], copy: Copy = {}): UsageAnswer {
 	return { accounts: rows.map((row) => drawn(row, copy)), problem: rows.length === 0 ? NO_ACCOUNT_LINE : "" };
 }
 
-export async function answerOf(relayed: unknown, copy: Copy = {}): Promise<UsageAnswer> {
-	return answerOfRows(await rowsFromRelay(relayed), copy);
+export async function answerOf(relayed: unknown, copy: Copy = {}, seen?: Seen): Promise<UsageAnswer> {
+	const rows = await rowsFromRelay(relayed);
+	// Numbers an account gave just now, not its earlier ones.
+	seen?.(rows.filter(({ reason }) => reason === "").flatMap(({ shares }) => shares.map(({ id, quota }) => ({ id, quota }))));
+	return answerOfRows(rows, copy);
 }

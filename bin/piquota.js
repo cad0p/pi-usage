@@ -24,6 +24,7 @@ import { explainLines, resolveFamilies } from "../src/cli/explain.js";
 import { err, out } from "../src/cli/output.js";
 import { collectQuota, enabledFamilies, normalizeClaudeSourceMode } from "../src/engine.js";
 import { redact } from "../src/http.js";
+import { noteReport } from "../src/note-report.js";
 import { mergeLastGood } from "../src/sticky.js";
 import { renderBoxWidget, renderCompact, renderPanel, renderStatusLine } from "../src/render/panel.js";
 import { ansiPalette } from "../src/render/theme.js";
@@ -229,6 +230,7 @@ async function main() {
     ageMs = result.ageMs;
   }
 
+  if (!cached) noteReport(report.providers);
   const { report: reportWithHistory, restored } = mergeLastGood(report, {});
   report = reportWithHistory;
   if (restored.length > 0 && !args.json && !args.compact && !args.status) {

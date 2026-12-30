@@ -39,6 +39,7 @@ import { publishRecords } from "../src/omarchy/publish.js";
 import { buildRecords } from "../src/omarchy/record.js";
 import { skippedFamilies } from "../src/cli/commands/omarchy.js";
 import { isKeyRelease, matchesKey, matchesPrintable } from "../src/overlay-keys.js";
+import { noteReport } from "../src/note-report.js";
 import { mergeLastGood } from "../src/sticky.js";
 import { wholeUsed } from "../src/render/theme.js";
 import { readRefreshState, resolveFamilyTtls, staleFamilies, writeRefreshState } from "../src/refresh.js";
@@ -2481,6 +2482,7 @@ export default function quotaPanelExtension(pi: ExtensionAPI, dependencies: Exte
         const fragment = await loadFamily(family, { force, authOverrides, env, localStats: false } as any);
         if (disposed) return false;
         if (family === "claude") claudeSourceUsed = normalizeClaudeSourceMode(env.PI_QUOTA_CLAUDE_SOURCE);
+        noteReport((fragment as any).byFamily?.[family] ?? []);
         const stickyFragment = mergeLastGood(fragment as any, {}).report as QuotaReport;
         mergeFamilyReport(stickyFragment);
         updateFamilyClock(family);
