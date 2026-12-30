@@ -47,23 +47,25 @@ export function usedUpUntil(id, { family, windows }, now) {
  * @param {number} [now]
  */
 export function noteUsedUp(agentDir, accounts, now = Date.now()) {
-  const dir = join(agentDir, USED_UP_DIR);
   for (const { id, quota } of accounts) {
-    if (!quota?.ok) continue;
-    const path = join(dir, `${encodeURIComponent(id)}.json`);
-    const temp = `${path}.${process.pid}.tmp`;
-    const until = usedUpUntil(id, quota, now);
+    let temp = "";
+    // Everything is inside: what goes wrong here must never take away the numbers the person asked for.
     try {
+      if (!quota?.ok) continue;
+      const dir = join(agentDir, USED_UP_DIR);
+      const path = join(dir, `${encodeURIComponent(id)}.json`);
+      const until = usedUpUntil(id, quota, now);
       if (until === null) {
         rmSync(path, { force: true });
         continue;
       }
       mkdirSync(dir, { recursive: true, mode: 0o700 });
+      temp = `${path}.${process.pid}.tmp`;
       writeFileSync(temp, `${JSON.stringify({ account: id, until, at: now })}\n`, { mode: 0o600 });
       renameSync(temp, path);
     } catch {
       try {
-        rmSync(temp, { force: true });
+        if (temp !== "") rmSync(temp, { force: true });
       } catch {
         // A folder that can't be written: the chat tries as it did before.
       }

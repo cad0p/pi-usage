@@ -46,12 +46,15 @@ test("a read writes its own accounts anew and leaves the others", (t) => {
   assert.deepEqual(names(), ["b%2Fc.json"]);
 });
 
-test("a folder that can't be written is no error", (t) => {
+test("whatever goes wrong, the read keeps its answer", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pi-usage-used-up-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, USED_UP_DIR), "a file in its place");
   const spent = quota("claude", window("5h", 100, 2));
   assert.doesNotThrow(() => noteUsedUp(dir, [{ id: "a", quota: spent }, { id: "b", quota: quota("claude", window("5h", 1, 2)) }], NOW));
+  // A name that is no text, numbers of another shape, no folder at all.
+  assert.doesNotThrow(() => noteUsedUp(dir, [{ id: "\ud800", quota: spent }, { id: "c", quota: { family: "claude", ok: true } }], NOW));
+  assert.doesNotThrow(() => noteUsedUp(undefined, [{ id: "a", quota: spent }], NOW));
 });
 
 test("a result is named as in auth.json, and Claude Code's own sign-in isn't there", () => {
