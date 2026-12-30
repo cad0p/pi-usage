@@ -6,7 +6,7 @@
  * can paint through its own theme.
  */
 
-import { bar, percentText, ringGlyph, thresholdKey } from "./theme.js";
+import { bar, percentText, ringGlyph, thresholdKey, wholeUsed } from "./theme.js";
 import { errorCaption, errorKind } from "../providers/error-kind.js";
 import { humanDuration, humanReset, selectPrimaryWindow } from "../model.js";
 
@@ -123,7 +123,7 @@ export function renderStatusLine(providers, paint) {
       continue;
     }
 
-    parts.push(paint(thresholdKey(remaining), `${short} ${ringGlyph(100 - remaining)} ${`${Math.round(100 - remaining)}%`.padStart(4)}`));
+    parts.push(paint(thresholdKey(remaining), `${short} ${ringGlyph(100 - remaining)} ${`${wholeUsed(100 - remaining)}%`.padStart(4)}`));
   }
   return parts.join(paint("dim", "  ·  "));
 }
@@ -349,7 +349,7 @@ export function renderBoxWidget(providers, paint, totalWidth = typeof process?.s
     if (used !== null) {
       const rem = Math.max(0, 100 - used);
       const key = thresholdKey(rem);
-      mid = `${paint(key, ringGlyph(used))} ${paint(key, `${Math.round(used)}%`.padStart(4))}`;
+      mid = `${paint(key, ringGlyph(used))} ${paint(key, `${wholeUsed(used)}%`.padStart(4))}`;
     }
     const effectiveResetsInSec =
       window?.resetsInSec ??
@@ -475,7 +475,7 @@ export function renderCompact(providers, paint) {
       status = "no percentage reported";
     } else {
       const reset = window?.resetsInSec !== null && window ? ` · ${humanReset(window.resetsInSec)}` : "";
-      status = `${ringGlyph(100 - remaining)} ${Math.round(100 - remaining)}% used${reset}`;
+      status = `${ringGlyph(100 - remaining)} ${wholeUsed(100 - remaining)}% used${reset}`;
     }
     return `${paint("bold", provider.label.padEnd(20))} ${paint(key, status)}`;
   });

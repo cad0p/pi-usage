@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { bar, plainPalette, ringGlyph, thresholdKey } from "../src/render/theme.js";
+import { bar, plainPalette, ringGlyph, thresholdKey, wholeUsed } from "../src/render/theme.js";
 import {
   headlineWindow,
   renderBoxWidget,
@@ -59,6 +59,7 @@ test("thresholds match the agreed colour bands", () => {
   assert.equal(thresholdKey(19.9), "danger");
   assert.equal(thresholdKey(0), "danger");
   assert.equal(thresholdKey(null), "unknown");
+  assert.deepEqual([99.6, 100, 99.4, -1].map(wholeUsed), [99, 100, 99, 0], "100% only when nothing is left");
 });
 
 test("ring glyphs cover the full range including the unknown state", () => {

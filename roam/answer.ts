@@ -5,7 +5,7 @@ import { noPlanLine, tightest, windowLength, windowName } from "./lib/src/pc/hom
 import { windowRank } from "./lib/src/model.js";
 import { nameOf, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
-import { thresholdKey } from "./lib/src/render/theme.js";
+import { thresholdKey, wholeUsed } from "./lib/src/render/theme.js";
 
 /** The page's line over an empty list: no account is connected, and nothing failed. It is the first half of the sentence a
  * piercloud without the relay reads (switch.ts, gateProblem), so the same state is never worded two ways. */
@@ -32,7 +32,7 @@ function modelNameOf({ id, provider, label, nickname, number }: Relayed): string
 function usedOf(w: { readonly usedPercent?: number | null; readonly remainingPercent?: number | null }) {
 	const used = w.usedPercent ?? (typeof w.remainingPercent === "number" ? 100 - w.remainingPercent : null);
 	if (used === null) return undefined;
-	return { percent: used >= 100 ? 100 : Math.min(99, Math.max(0, Math.round(used))), tone: thresholdKey(100 - used) as Tone };
+	return { percent: wholeUsed(used), tone: thresholdKey(100 - used) as Tone };
 }
 
 /** The window that stops this account: the one closest to its limit, of those its calls are charged to. */

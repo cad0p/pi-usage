@@ -246,8 +246,8 @@ test("devin: every surface shows the windows, and a stale read says why", async 
   const { authPath } = agentDir();
   const result = { ...(await fetchQuota(credentialFor(authPath), { now: NOW, env: {} })), slot: null };
   const lines = renderProviderLines(result, plainPalette()).join("\n");
-  assert.match(lines, /Daily .*100%/);
-  assert.match(lines, /Weekly .*87%/);
+  assert.match(lines, /Daily .* 0% used/);
+  assert.match(lines, /Weekly .*13% used/);
   const record = buildRecord(result, { now: NOW })?.record;
   assert.equal(record?.ready, true);
   assert.deepEqual(record?.limits.map((limit) => [limit.label, limit.percent]), [["Daily", 0], ["Weekly", 0.13]]);

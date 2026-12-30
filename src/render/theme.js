@@ -55,14 +55,25 @@ export function bar(usedPercent, width = 14) {
 }
 
 /**
- * Round a percent for display, tolerating missing values.
+ * What is used, as a whole number. 100 only when nothing at all is left: 99.6 stays 99, so "100%" always means used up.
+ *
+ * @param {number} usedPercent
+ * @returns {number}
+ */
+export function wholeUsed(usedPercent) {
+  if (usedPercent >= 100) return 100;
+  return Math.min(99, Math.max(0, Math.round(usedPercent)));
+}
+
+/**
+ * What is used, for display, tolerating missing values.
  *
  * @param {number | null} value
  * @returns {string}
  */
 export function percentText(value) {
   if (value === null || !Number.isFinite(value)) return "  n/a";
-  return `${Math.round(value)}%`.padStart(5);
+  return `${wholeUsed(value)}%`.padStart(5);
 }
 
 const ANSI = {
