@@ -80,6 +80,8 @@ export const HistoryRow = obj({
 	/** The bucket's own start, as an epoch: a UTC day's midnight, or a month's first midnight. */
 	at: int({ min: 0 }),
 	model: str(),
+	/** Spent without an answer, and why: "warming", "compaction", "tools" (`model` is then the tool). Absent for answers. */
+	what: opt(str()),
 	tokens: int({ min: 0 }),
 	cost: num(),
 	/** The chats that spent on this model in this bucket. */

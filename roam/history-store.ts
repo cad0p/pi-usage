@@ -67,8 +67,29 @@ const Walked = usagePlugin.table("answer-walked", {
 // answer to nobody.
 const WalkedNow = evolveTable(Walked, (table) => table.add("who", str({ default: "" })));
 
+// Version 3 adds what the store's ledgers have over every answer and every dated spend beside them: money of which only the
+// sum is known, not the day (spent before Pi Roam noted the day, or on one that doesn't).
+const WalkedRest = evolveTable(WalkedNow, (table) => table.add("rest", num({ default: 0 })));
+
+/**
+ * What a chat spent on one UTC day without an answer (keeping the cache warm, a summary, a model a tool asked), for one
+ * reason and one model: the sum so far, so reading it twice books it once. The person is the one who had last written
+ * when it was first read.
+ */
+const Beside = usagePlugin.table("beside", {
+	version: 1,
+	columns: { session: SessionId, conversation: str(), day: int(), what: str(), model: str(), person: str(), tokens: num(), cost: num() },
+	key: ["session", "conversation", "day", "what", "model"],
+});
+
 /** How far one store's past has been read, as a reader gets it. */
-export const WalkedLine = obj({ store: str(), upTo: num(), who: str() });
+export const WalkedLine = obj({ store: str(), upTo: num(), who: str(), rest: num() });
+
+/** A day's spend without an answer, as a reader gets it. */
+const BesideLine = obj({ session: SessionId, conversation: str(), day: int(), what: str(), model: str(), person: str(), tokens: num(), cost: num() });
+
+/** The same as the pass over a store books it. */
+const BesideSpent = obj({ conversation: str(), day: int(), what: str(), model: str(), tokens: num(), cost: num() });
 
 /** A window's arguments: the person it is read for, and two epoch milliseconds. */
 const Between = obj({ person: str(), from: int({ min: 0 }), to: int({ min: 0 }) });
@@ -140,7 +161,9 @@ export type AnswerSpentRow = {
 };
 export type AnswerSeenRow = AnswerSpentRow & { person: string; session: string; conversation: string };
 export type ReadRow = { session: string; conversation: string; upTo: number; at: number };
-export type WalkedRow = { store: string; upTo: number; who: string };
+export type WalkedRow = { store: string; upTo: number; who: string; rest: number };
+export type BesideSpentRow = { conversation: string; day: number; what: string; model: string; tokens: number; cost: number };
+export type BesideRow = BesideSpentRow & { session: string; person: string };
 /** One answer the past pass read out of a store: its counts, its conversation and (for the key) its own entry id. */
 export type AnswerSpentOnRow = {
 	person: string;
@@ -162,11 +185,17 @@ export const HistoryStore = usagePlugin.local("history-store", {
 	params: {},
 	members: {
 		/** Every answer of person `person` in [`from`, `to`), the window's own rows. */
-		answers: queries(AnswerLine, { between: Between }),
+		answers: queries(AnswerLine, { between: Between, ofChat: obj({ session: SessionId }) }),
+		/** The same person's spend without an answer, by day, in the same window. */
+		besides: queries(BesideLine, { between: Between }),
 		/** Which session stores have been read, and how far: the past once, then every answer since. */
 		walked: queries(WalkedLine, { all: obj({}) }),
 		/** Stores answers that came out of a session's own store: each under its own person and its own conversation, no mark. */
 		add: method(obj({ session: SessionId, rows: arr(AnswerSpentOn) }), obj({ added: num() })),
+		/** Books what a session's chats spent without an answer: each sum replaces the one before it. */
+		addBesides: method(obj({ session: SessionId, who: str(), rows: arr(BesideSpent) }), obj({})),
+		/** Notes what of store `store`'s ledgers no answer and no day accounts for. */
+		restIs: method(obj({ store: str(), rest: num() }), obj({})),
 		/** Moves store `store`'s mark to `upTo`, and the person its last input named to `who`. */
 		walkedTo: method(obj({ store: str(), upTo: num(), who: str() }), obj({})),
 	},
@@ -176,7 +205,8 @@ export const HistoryStore = usagePlugin.local("history-store", {
 export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(HistoryStore, (_params, self) => {
 		const answers = self.table(Answer);
-		const walked = self.table(WalkedNow);
+		const walked = self.table(WalkedRest);
+		const besides = self.table(Beside);
 		return {
 			answers: self.queries(
 				answers,
@@ -200,9 +230,18 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 				{
 					between: ({ person, from, to }: { person: string; from: number; to: number }) =>
 						query(Answer).where((row) => and(eq(row.person, person), gte(row.at, from), lt(row.at, to))),
+					ofChat: ({ session }: { session: SessionId }) => query(Answer).where((row) => eq(row.session, session)),
 				},
 			),
-			walked: self.queries(walked, { reads: ["store", "upTo", "who"] }, { all: (_none: Record<string, never>) => query(WalkedNow) }),
+			besides: self.queries(
+				besides,
+				{ reads: ["session", "conversation", "day", "what", "model", "person", "tokens", "cost"] },
+				{
+					between: ({ person, from, to }: { person: string; from: number; to: number }) =>
+						query(Beside).where((row) => and(eq(row.person, person), gte(row.day, from), lt(row.day, to))),
+				},
+			),
+			walked: self.queries(walked, { reads: ["store", "upTo", "who", "rest"] }, { all: (_none: Record<string, never>) => query(WalkedRest) }),
 			add: async ({ session, rows }: { session: SessionId; rows: readonly AnswerSpentOnRow[] }, ctx: Context) => {
 				let added = 0;
 				await self.tx(async (tx) => {
@@ -216,10 +255,30 @@ export function serveHistoryStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 				return { added };
 			},
+			addBesides: async ({ session, who, rows }: { session: SessionId; who: string; rows: readonly BesideSpentRow[] }, ctx: Context) => {
+				await self.tx(async (tx) => {
+					for (const row of rows) {
+						const key = { session, conversation: row.conversation, day: row.day, what: row.what, model: row.model };
+						const held = await tx.get(besides, key);
+						const person = held === undefined || held.person === "" ? who : held.person;
+						if (held !== undefined && held.person === person && held.tokens === row.tokens && held.cost === row.cost) continue;
+						if (held === undefined) tx.put(besides, { ...row, session, person });
+						else tx.update(besides, key, { person, tokens: row.tokens, cost: row.cost });
+					}
+				}, ctx);
+				return {};
+			},
+			restIs: async ({ store, rest }: { store: string; rest: number }, ctx: Context) => {
+				await self.tx(async (tx) => {
+					const held = await tx.get(walked, { store });
+					if (held !== undefined && held.rest !== rest) tx.update(walked, { store }, { rest });
+				}, ctx);
+				return {};
+			},
 			walkedTo: async ({ store, upTo, who }: { store: string; upTo: number; who: string }, ctx: Context) => {
 				await self.tx(async (tx) => {
 					const held = await tx.get(walked, { store });
-					if (held === undefined) tx.put(walked, { store, upTo, who });
+					if (held === undefined) tx.put(walked, { store, upTo, who, rest: 0 });
 					else tx.update(walked, { store }, { upTo: Math.max(upTo, held.upTo), who: who === "" ? held.who : who });
 				}, ctx);
 				return {};

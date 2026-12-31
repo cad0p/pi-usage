@@ -130,9 +130,11 @@ export function HistoryPane() {
 							{found.rows
 								.filter((row) => row.at === bucket.at)
 								.map((row) => (
-									<div className={styles.historyRow} data-pc-usage-model={row.model} key={row.model}>
-										<span className={styles.historyModel}>{modelName(row.model)}</span>
-										<span className={styles.historyProvider}>{providerName(row.model)}</span>
+									<div className={styles.historyRow} data-pc-usage-model={row.model} data-pc-usage-what={row.what} key={(row.what ?? "") + "|" + row.model}>
+										<span className={styles.historyModel}>
+											{row.what === undefined ? modelName(row.model) : whatText(row.what) + " · " + modelName(row.model)}
+										</span>
+										{row.what === undefined ? <span className={styles.historyProvider}>{providerName(row.model)}</span> : null}
 										<span className={styles.foldEnd}>
 											{tokensText(row.tokens) + (row.chats > 0 ? " · " + plural(row.chats, "chat") : "")}
 										</span>
@@ -180,6 +182,14 @@ function costText(cost: number): string {
 	if (cost >= 100) return "$" + cost.toFixed(0);
 	if (cost >= 1) return "$" + cost.toFixed(2);
 	return "$" + cost.toFixed(3);
+}
+
+/** What was paid for when no answer shows it. A word of a newer Pi Roam's is no reason to hide the money. */
+function whatText(what: string): string {
+	if (what === "warming") return "Keeping the cache warm";
+	if (what === "compaction") return "Summaries of long chats";
+	if (what === "tools") return "Tools";
+	return "Other";
 }
 
 /** One model's key, "provider/modelId", split: the model is what a person reads, the provider stands beside it. */
