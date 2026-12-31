@@ -6,6 +6,7 @@ import { windowRank } from "./lib/src/model.js";
 import { nameOf, REASON_TEXT, rowsFromRelay, staleLine } from "./lib/src/pc/relay-usage.js";
 import { budgetOf } from "./lib/src/providers/mistral.js";
 import { thresholdKey, wholeUsed } from "./lib/src/render/theme.js";
+import { resetsLeft } from "./lib/src/resets.js";
 
 /** The page's line over an empty list: no account is connected, and nothing failed. It is the first half of the sentence a
  * piercloud without the relay reads (switch.ts, gateProblem), so the same state is never worded two ways. */
@@ -56,6 +57,13 @@ function renewsIn(resetsAt: string | null | undefined) {
 	return Number.isFinite(at) ? { renewsIn: Math.max(0, Math.round((at - Date.now()) / 1000)) } : {};
 }
 
+/** What the account's provider told about its usage resets; a page only when it said so in this answer, not in an earlier one. */
+function resetsOf({ quota, reason }: Row) {
+	const left = resetsLeft(quota?.resets);
+	const page = reason === "" ? quota?.resets?.page : undefined;
+	return { ...(left === undefined ? {} : { resets: left }), ...(page === undefined ? {} : { resetsPage: page }) };
+}
+
 function drawn(usage: Row, copy: Copy): AccountUsage {
 	const quota = usage.quota;
 	const failed = quota !== null && !quota.ok ? (quota.error ?? "Usage could not be read.") : "";
@@ -86,6 +94,7 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 			};
 		}),
 		...topOf(usage),
+		...resetsOf(usage),
 		key: usage.kind === "key" && failed === "" && reason === "" && (quota?.windows ?? []).length === 0,
 		note: stale || reason || failed || quota?.note || noPlanLine(usage, quota),
 		stale,

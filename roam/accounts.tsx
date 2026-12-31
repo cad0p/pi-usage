@@ -1,7 +1,7 @@
 // How the accounts are drawn, the same in the sheet and in the side panel, and the ring. Every window of an account is a
 // row that says its name, how much is used and when it renews. The layout is T3 Code's Usage limits (pingdotgg/t3code, MIT;
 // the idea, none of its code). Numbers and colours are those of the pi CLI's /usage: percent used, bars that fill, green, yellow and red.
-import { Meter } from "@earendil-works/elanor-react";
+import { Link, Meter } from "@earendil-works/elanor-react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
 import { type Latest, shownOf } from "./latest.ts";
 import styles from "./usage.module.css";
@@ -73,12 +73,14 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 	const waiting = new Map<string, AccountUsage[]>();
 	for (const account of accounts) {
 		const window = waitsFor(account);
-		if (window === undefined || account === marks.here) continue;
+		// One with a reset stands alone: it needn't wait.
+		if (window === undefined || account === marks.here || account.resets?.count) continue;
 		waiting.set(timeOf(window), [...(waiting.get(timeOf(window)) ?? []), account]);
 	}
 	const together = [...waiting].filter(([, those]) => those.length >= SAME);
 	const single = accounts.filter((account) => !together.some(([, those]) => those.includes(account)));
 	const rank = (account: AccountUsage) => (account === marks.here ? 0 : account.windows.length === 0 ? 3 : waitsFor(account) === undefined ? 1 : 2);
+	const page = full ? accounts.find(({ resetsPage }) => resetsPage !== undefined)?.resetsPage : undefined;
 	const ordered = [...single].sort((a, b) => rank(a) - rank(b));
 	return (
 		<section aria-label={provider} className={styles.provider} data-pc-usage-provider={provider}>
@@ -96,6 +98,13 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 					{full ? <p className={styles.names}>{those.map(({ name }) => name).join(", ")}</p> : null}
 				</div>
 			))}
+			{page === undefined ? null : (
+				<p className={styles.resetsPage}>
+					<Link data-pc-usage-resets-page="" href={page} rel="noreferrer" target="_blank" variant="inherit">
+						{t("resetsPage", provider)}
+					</Link>
+				</p>
+			)}
 		</section>
 	);
 }
@@ -103,12 +112,14 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 type AccountProps = Marks & { readonly account: AccountUsage; readonly name: string; readonly full: boolean };
 
 function Account({ account, name, full, here, first, words }: AccountProps) {
-	const { t, windowOf, renewsOf, usedUp } = words;
+	const { t, windowOf, renewsOf, resetsOf, usedUp } = words;
 	const { note, stale, bad, key } = account;
 	const out = waitsFor(account);
 	// Every window empty is one line too; a used-up week leaves the month beside it standing.
 	const windows = out !== undefined && usedUpOf(account) === undefined ? [out] : rowsOf(account);
 	const none = windows.length === 0;
+	// That there is none is worth a line only where there is room for it.
+	const resets = account.resets?.count || full ? resetsOf(account) : "";
 	const said = key || (note === "" && !none) ? "" : stale !== "" || none || full ? note : "";
 	return (
 		<section aria-label={account.title} className={styles.account} data-pc-usage-account={account.id}>
@@ -126,6 +137,11 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 				) : (
 					<WindowRow full={full} key={window.id} name={windowOf(window)} renews={renewsOf(window)} window={window} words={words} />
 				),
+			)}
+			{resets === "" ? null : (
+				<p className={account.resets?.count ? styles.resets : styles.names} data-pc-usage-resets={account.resets?.count}>
+					{resets}
+				</p>
 			)}
 			{said === "" ? null : <p className={bad ? styles.bad : styles.quiet}>{said}</p>}
 		</section>

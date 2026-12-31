@@ -31,7 +31,7 @@ So the relay makes the provider's usage request itself and answers the numbers:
 | active record | provider read the relay makes | credential it uses |
 | --- | --- | --- |
 | Claude sign-in | `GET api.anthropic.com/api/oauth/usage` | the access token (renewed first if near expiry) |
-| ChatGPT sign-in | `GET chatgpt.com/backend-api/wham/usage` | the access token and the `chatgpt-account-id` |
+| ChatGPT sign-in | `GET chatgpt.com/backend-api/wham/usage`, and `GET …/wham/rate-limit-reset-credits` when it has usage resets (their dates) | the access token and the `chatgpt-account-id` |
 | GitHub Copilot sign-in | `GET api.github.com/copilot_internal/user` | the GitHub token (not the short-lived Copilot token) |
 | Mistral key | `GET api.mistral.ai/v1/billing/subscription` and `/budget` | the key |
 | Anthropic key | none (an API key has no plan windows) | none |

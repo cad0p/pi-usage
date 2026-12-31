@@ -7,7 +7,7 @@
  * the page reads both the same way. When the relay goes, only its half of the merge goes.
  */
 import { retryAfterSec } from "../http.js";
-import { passes, readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./relay-usage.js";
+import { numbersOf, passes, readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./relay-usage.js";
 
 const KEPT_MS = 60_000;
 /** The pi CLI's own times (refresh.js, backoff.js): Claude refuses a caller that asks every minute, and a provider that
@@ -27,6 +27,8 @@ const KEPT_NAMES = new Set(
   decimal_places currency limits kind group percent is_active severity
   plan_type rate_limit primary_window secondary_window used_percent limit_window_seconds reset_after_seconds reset_at credits
   has_credits unlimited balance
+  rate_limit_reset_credits available_count reset_type status expires_at
+  cedar_ember eligible ineligible_reason grants resets_left ends_at paused usable_now
   copilot_plan access_type_sku quota_reset_date quota_reset_date_utc quota_snapshots premium_interactions chat completions
   entitlement remaining quota_remaining percent_remaining overage_count
   plan_name payg_enabled vibe_payg_enabled vibe_budget api_budget usage_percentage initial_budget`.split(/\s+/),
@@ -162,8 +164,9 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
   /** @param {GateAccount} account */
   async function ask(account, entry) {
     const { reads, refused } = await readsOf(account, fetchFn, timeoutMs);
-    const statuses = Object.values(reads).map(({ status }) => status);
-    if (statuses.some((status) => status < 200 || status > 299)) entry.keep = refused ? now() - entry.at + refused : KEPT_FAILED_MS;
+    const statuses = numbersOf(reads).map(({ status }) => status);
+    if (refused) entry.keep = now() - entry.at + refused;
+    else if (statuses.some((status) => status < 200 || status > 299)) entry.keep = KEPT_FAILED_MS;
     entry.refused = refused > 0;
     const answer = { reason: "", fetched_at: new Date(entry.at).toISOString(), reads };
     if (!statuses.some(passes)) {

@@ -35,6 +35,7 @@ import { fetchQuota as codexQuota } from "../providers/codex.js";
 import { fetchQuota as copilotQuota } from "../providers/copilot.js";
 import { fetchQuota as mistralQuota, mergeSharedBudgets } from "../providers/mistral.js";
 import { humanReset } from "../model.js";
+import { resetsText } from "../resets.js";
 
 /** The relay answer version this module reads. */
 export const RELAY_USAGE_VERSION = 1;
@@ -58,6 +59,17 @@ function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? /** @type {Record<string, any>} */ (value) : null;
 }
 
+/** When the account's usage resets expire: a read whose failure says nothing about the account or its numbers. */
+const EXTRA_READ = "resets";
+
+/**
+ * The reads an account's numbers come from.
+ *
+ * @param {Record<string, any>} reads
+ * @returns {any[]}
+ */
+export const numbersOf = (reads) => Object.entries(reads).filter(([name]) => name !== EXTRA_READ).map(([, read]) => read);
+
 /**
  * Which of the relay's reads a provider URL asks for.
  *
@@ -67,6 +79,7 @@ function record(value) {
 export function readNameOf(url) {
   if (/\/billing\/subscription(?:$|\?)/.test(url)) return "subscription";
   if (/\/billing\/budget(?:$|\?)/.test(url)) return "budget";
+  if (/\/rate-limit-reset-credits(?:$|\?)/.test(url)) return EXTRA_READ;
   return "usage";
 }
 
@@ -162,7 +175,7 @@ export async function quotaFromRelay(answer, options = {}) {
     return { ...quota, label: row.label, account: account || (quota.account === "unknown" ? "" : quota.account) };
   };
   try {
-    const statuses = Object.values(reads).map((read) => record(read)?.status);
+    const statuses = numbersOf(reads).map((read) => record(read)?.status);
     if (out.reason === "") out.quota = await parsed(reads);
     // The laptop parsers word a refusal for pi's own /login; in a slice the
     // sign-in or the key is the Model setting's, so say that instead.
@@ -206,7 +219,7 @@ export function lastKept() {
     if (record(answer)?.keeps_last === true) return answer;
     const next = new Map();
     const one = (entry, list) => {
-      const reads = Object.values(record(entry?.reads) ?? {});
+      const reads = numbersOf(record(entry?.reads) ?? {});
       const whole = reads.some(({ body }) => body !== undefined) && !reads.some(({ status }) => passes(status));
       // The answer's own entry is named by its provider, which is also the name of that provider's first account.
       const key = JSON.stringify([list, entry?.provider, entry?.kind, entry?.account]);
@@ -366,6 +379,8 @@ export function usageText(usage) {
     const reset = w.resetsInSec === null ? "" : `, ${humanReset(w.resetsInSec)}`;
     lines.push(`${w.label}: ${used}${reset}${w.note ? ` (${w.note})` : ""}`);
   }
+  const resets = resetsText(quota.resets, { locale: "en", none: "No usage resets" });
+  if (resets !== "") lines.push(resets);
   if (quota.note) lines.push(quota.note);
   return lines.join("\n");
 }
