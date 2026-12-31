@@ -29,7 +29,7 @@ shuvquota, and it never writes to a credential file.
 | External / `rp-host` / automation | `piquota --json` (structured JSON feed with `primaryWindowId` and countdowns) |
 | Pi Roam | a line in the side panel that opens to every account, and **Usage** in the command menu ([install](#install-the-pi-roam-plugin-from-npm)) |
 | Omarchy Bar Panel | `piquota omarchy` (or systemd user timer via `--omarchy-timer`) |
-| piercloud slice (bb + pi-durable) | `durable/` + `bb/` + `pc.json`, released as `pi-usage-<version>.tar.gz` on the `pc-v<version>` release: bb's own Provider usage card and an agent tool, fed by the slice's model relay, never by a key ([docs/PC.md](docs/PC.md)) |
+| piercloud slice, in bb (the app before Pi Roam) | `durable/` + `bb/` + `pc.json`, released as `pi-usage-<version>.tar.gz` on the `pc-v<version>` release: bb's own Provider usage card and an agent tool, fed by the slice's model relay, never by a key ([docs/PC.md](docs/PC.md)) |
 | piercloud slice (Pi Roam) | `roam/`, released beside it as `pi-usage-<version>-roam.tar.gz`: `/usage` for every account of the slice, asked at its provider through the slice's secret gate or, for an account that is still on the model relay, read from the relay, and a line in the side panel with the open chat's account that opens to all of them |
 
 > [!NOTE]
