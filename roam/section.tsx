@@ -1,12 +1,16 @@
-// The usage in the side panel, above its bottom row: Pi Roam's own place for a plugin's section. Closed: the open chat's
-// account with its windows, on two lines. Pressed: every account with every window right there, and
-// never more than a part of the panel, so the chats keep theirs.
-import { Button } from "@earendil-works/elanor-react";
+// The usage in the side panel, above its bottom row. Closed: the open chat's account with its windows, on two lines.
+// Pressed: every account with every window right there. Pi Roam gives a plugin's section one place, inside the panel's one
+// scroller; there the chats and the accounts would share a scrollbar. So the section stands right after that scroller, in
+// the same column: two scrollers, each with its own bar, and the edge between them can be dragged (section-height.ts).
+import { Button, ScrollArea } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/pi-roam/v1";
 import { KeyboardArrowDownIcon, plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Accounts, Ring } from "./accounts.tsx";
 import type { AccountUsage } from "./contract.ts";
 import { type Latest, shownOf, useLatest } from "./latest.ts";
+import { useSectionHeight } from "./section-height.ts";
 import styles from "./usage.module.css";
 import { rowsOf, waitsFor } from "./windows.ts";
 import { useWords, type Words } from "./words.ts";
@@ -46,18 +50,86 @@ function Fold({ latest, words, open, setOpen }: FoldProps) {
 	);
 }
 
+/**
+ * The section's place: an element of ours right after the panel's scroller. "here" (where Pi Roam put the section, under
+ * the last chat) when a later Pi Roam has no such scroller. `marker` stands in the panel until the place is known.
+ */
+function usePlace() {
+	const marker = useRef<HTMLSpanElement>(null);
+	const [place, setPlace] = useState<HTMLElement | "here" | undefined>(undefined);
+	useLayoutEffect(() => {
+		const scroller = marker.current?.closest<HTMLElement>("[data-coding-rail-scroll]") ?? null;
+		// The desktop's scroller is in a box with the bar Elanor draws for it; the phone drawer's stands alone.
+		const box = scroller?.closest("[data-coding-sidebar]") ? scroller.parentElement : scroller;
+		if (box === null) {
+			setPlace("here");
+			return;
+		}
+		const made = document.createElement("div");
+		made.className = styles.place ?? "";
+		box.after(made);
+		setPlace(made);
+		return () => {
+			made.remove();
+			setPlace(undefined);
+		};
+	}, []);
+	return { marker, place };
+}
+
 export function UsageSection() {
 	const latest = useLatest();
+	return latest.allowed ? <Placed latest={latest} /> : null;
+}
+
+function Placed({ latest }: { readonly latest: Latest }) {
+	const { marker, place } = usePlace();
+	if (place === undefined) return <span hidden ref={marker} />;
+	const section = <Section latest={latest} />;
+	return place === "here" ? section : createPortal(section, place);
+}
+
+function Section({ latest }: { readonly latest: Latest }) {
 	const words = useWords(latest);
 	const [open, setOpen] = usePageSlot(Open);
-	if (!latest.allowed) return null;
+	const { height, share, setSection, edge, row, onKeyDown } = useSectionHeight(open);
 	return (
-		<div className={styles.section} data-pc-usage-section={open ? "open" : "closed"}>
-			<Fold latest={latest} open={open} setOpen={setOpen} words={words} />
+		<div
+			className={styles.section}
+			data-pc-usage-section={open ? "open" : "closed"}
+			ref={setSection}
+			style={height === undefined ? undefined : ({ "--usage-height": `${height}px` } as CSSProperties)}
+		>
+			{/* The whole row drags, not only its edge: a finger needs the room, and a press on Usage stays a press. In the
+			    phone's drawer the drag is ours, not the swipe that closes it. */}
+			<div className={styles.top} data-base-ui-swipe-ignore={open ? "" : undefined} {...row}>
+				{open ? (
+					// biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus.
+					<div
+						aria-label={words.t("resize")}
+						aria-orientation="horizontal"
+						aria-valuemax={100}
+						aria-valuemin={0}
+						aria-valuenow={share}
+						className={styles.edge}
+						data-pc-usage-edge=""
+						onKeyDown={onKeyDown}
+						ref={edge}
+						role="separator"
+						tabIndex={0}
+					/>
+				) : null}
+				<Fold latest={latest} open={open} setOpen={setOpen} words={words} />
+			</div>
 			{open ? (
-				<div className={styles.list} data-pc-usage-list="">
-					<Accounts latest={latest} words={words} />
-				</div>
+				<ScrollArea.Root className={styles.scroll}>
+					<ScrollArea.Viewport aria-label={words.t("Usage")} className={styles.list} data-pc-usage-list="">
+						<Accounts latest={latest} words={words} />
+					</ScrollArea.Viewport>
+					<ScrollArea.Scrollbar visibility="scrolling">
+						<ScrollArea.Thumb />
+					</ScrollArea.Scrollbar>
+				</ScrollArea.Root>
 			) : null}
 		</div>
 	);
