@@ -7,7 +7,7 @@
  * the page reads both the same way. When the relay goes, only its half of the merge goes.
  */
 import { retryAfterSec } from "../http.js";
-import { numbersOf, passes, readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./relay-usage.js";
+import { EXTRA_READ, numbersOf, passes, readNameOf, RELAY_USAGE_VERSION, replayFetch, ROWS } from "./relay-usage.js";
 
 const KEPT_MS = 60_000;
 /** The pi CLI's own times (refresh.js, backoff.js): Claude refuses a caller that asks every minute, and a provider that
@@ -113,7 +113,7 @@ async function readsOf(account, fetchFn, timeoutMs) {
     try {
       const response = await fetchFn(url, { ...init, redirect: "error" }, account);
       if (!response.ok) response.body?.cancel().catch(() => {});
-      if (response.status === 429) {
+      if (response.status === 429 && name !== EXTRA_READ) {
         const wait = (retryAfterSec(response.headers) ?? 0) * 1000;
         refused = Math.max(refused, REFUSED_MS, Math.min(wait, REFUSED_MAX_MS));
       }
@@ -165,8 +165,7 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
   async function ask(account, entry) {
     const { reads, refused } = await readsOf(account, fetchFn, timeoutMs);
     const statuses = numbersOf(reads).map(({ status }) => status);
-    if (refused) entry.keep = now() - entry.at + refused;
-    else if (statuses.some((status) => status < 200 || status > 299)) entry.keep = KEPT_FAILED_MS;
+    if (statuses.some((status) => status < 200 || status > 299)) entry.keep = refused ? now() - entry.at + refused : KEPT_FAILED_MS;
     entry.refused = refused > 0;
     const answer = { reason: "", fetched_at: new Date(entry.at).toISOString(), reads };
     if (!statuses.some(passes)) {

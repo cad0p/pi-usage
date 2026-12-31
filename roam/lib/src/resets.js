@@ -41,13 +41,13 @@ const sorted = (times) => [...times].sort((a, b) => a - b).map((time) => new Dat
 
 /**
  * ChatGPT's resets. The usage answer has the count; the list (a read of its own) has the dates, and may be missing.
+ * Dates that are past stay in, here and for Claude: a kept answer is read again later, and resetsLeft takes them off the count.
  *
  * @param {unknown} summary  `rate_limit_reset_credits` of the usage answer.
  * @param {unknown} list     The answer of `rate-limit-reset-credits`, if there is one.
- * @param {number} now
  * @returns {Resets | undefined}
  */
-export function chatgptResets(summary, list, now) {
+export function chatgptResets(summary, list) {
   const count = countOf(record(summary).available_count);
   if (count === null) return undefined;
   const credits = record(list).credits;
@@ -55,8 +55,9 @@ export function chatgptResets(summary, list, now) {
     .map(record)
     .filter((one) => one.reset_type === "codex_rate_limits" && one.status === "available")
     .map((one) => timeOf(one.expires_at))
-    .filter((time) => time !== null && time > now);
-  return { count, expiresAt: sorted(/** @type {number[]} */ (times)).slice(0, count) };
+    .filter((time) => time !== null && !Number.isNaN(time));
+  // More dates than resets: the soonest are the ones that are gone.
+  return { count, expiresAt: sorted(/** @type {number[]} */ (times)).slice(Math.max(0, times.length - count)) };
 }
 
 /**
@@ -64,10 +65,9 @@ export function chatgptResets(summary, list, now) {
  * other, pi-usage included: that is not 0.
  *
  * @param {unknown} answer
- * @param {number} now
  * @returns {Resets | undefined}
  */
-export function claudeResets(answer, now) {
+export function claudeResets(answer) {
   const { eligible, ineligible_reason: reason, grants } = record(answer);
   if (eligible === false && reason === "surface") return { page: CLAUDE_PAGE };
   if (eligible !== true || !Array.isArray(grants)) return undefined;
@@ -78,7 +78,7 @@ export function claudeResets(answer, now) {
   for (const grant of grants.map(record)) {
     const left = countOf(grant.resets_left);
     const ends = timeOf(grant.ends_at);
-    if (left === 0 || (ends !== null && ends <= now)) continue;
+    if (left === 0) continue;
     // One it can't read, or can't be used at this moment, is neither one he has nor none.
     if (left === null || Number.isNaN(ends) || grant.paused === true || grant.usable_now === false) {
       unsure = true;

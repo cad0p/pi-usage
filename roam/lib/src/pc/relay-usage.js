@@ -60,7 +60,7 @@ function record(value) {
 }
 
 /** When the account's usage resets expire: a read whose failure says nothing about the account or its numbers. */
-const EXTRA_READ = "resets";
+export const EXTRA_READ = "resets";
 
 /**
  * The reads an account's numbers come from.

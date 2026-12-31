@@ -211,7 +211,7 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
-  const resets = claudeResets(body.cedar_ember, now);
+  const resets = claudeResets(body.cedar_ember);
 
   return {
     ...base,

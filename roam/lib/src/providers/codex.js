@@ -161,11 +161,11 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
-  let resets = chatgptResets(body.rate_limit_reset_credits, undefined, now);
+  let resets = chatgptResets(body.rate_limit_reset_credits, undefined);
   if (resets?.count) {
     const timeoutMs = Math.min(options.timeoutMs ?? RESETS_TIMEOUT_MS, RESETS_TIMEOUT_MS);
     const list = await requestJson(RESETS_URL, { headers, fetchFn: options.fetchFn, timeoutMs });
-    if (list.ok) resets = chatgptResets(body.rate_limit_reset_credits, list.body, now);
+    if (list.ok) resets = chatgptResets(body.rate_limit_reset_credits, list.body);
   }
 
   return {
