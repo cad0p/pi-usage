@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.14.0] - 2026-12-30
+## [0.14.0] - 2026-12-31
 
 <!-- USER-EDITABLE SECTION START -->
 **Everything says how much is used.** `piquota`, `piquota auth status` and Pi Roam's Usage panel said "33% left"; now they say "67% used", as pi's `/usage` already did, and a bar fills as you use it. A colour means one thing, how full: green under 50%, amber from 50 to 80%, red over 80%. "Used up" and 100% appear only when nothing is left.
@@ -19,6 +19,10 @@ All notable changes to this project will be documented in this file.
 
 **Antigravity's windows say how long they last:** `piquota --json` has `windowSeconds` for its 5 hours, day and week.
 <!-- USER-EDITABLE SECTION END -->
+
+### ⚙️ Miscellaneous Tasks
+
+- A new build starts pi-config's own-packages run (closes #98)
 
 
 ## [0.13.0] - 2026-12-29
