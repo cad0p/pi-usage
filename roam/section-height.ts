@@ -38,8 +38,10 @@ export function useSectionHeight(open: boolean) {
 	}, [section]);
 
 	const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+		// A second finger changes nothing about the drag of the first.
+		if (!event.isPrimary) return;
 		wasDrag.current = false;
-		if (!open || event.button !== 0 || !event.isPrimary || section === null) return;
+		if (!open || event.button !== 0 || section === null) return;
 		const row = event.currentTarget;
 		const { pointerId, clientY: from, timeStamp } = event;
 		const onEdge = edge.current?.contains(event.target as Node) === true;
@@ -48,6 +50,8 @@ export function useSectionHeight(open: boolean) {
 		let last = from;
 		const move = (moved: globalThis.PointerEvent) => {
 			if (moved.pointerId !== pointerId) return;
+			// The release went elsewhere (a system menu took it): the drag ended there.
+			if (moved.buttons === 0) return end(moved);
 			if (!wasDrag.current) {
 				if (Math.abs(moved.clientY - from) < DRAG) return;
 				wasDrag.current = true;
