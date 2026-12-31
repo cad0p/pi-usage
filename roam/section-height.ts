@@ -87,7 +87,9 @@ export function useSectionHeight(open: boolean) {
 		event.preventDefault();
 		event.stopPropagation();
 	};
+	/** The arrows move the edge; Enter gives the default back, as the double press does. */
 	const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+		if (event.key === "Enter") return keep(null);
 		const step = { ArrowUp: KEY_STEP, ArrowDown: -KEY_STEP }[event.key];
 		if (step === undefined || section === null) return;
 		event.preventDefault();
