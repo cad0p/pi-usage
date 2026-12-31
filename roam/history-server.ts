@@ -4,20 +4,22 @@
 // - the answers: each session's own store, on disk (`<dataDir>/workers/<session>/store.sqlite`), read READ-ONLY and FORWARD
 //   from the store's mark — the past once, then every answer made since (history-pass.ts, which says why the files and
 //   not a conversation: a conversation view starts that chat's worker, ~127 MB each, and counting must never wake a chat);
+// - what a chat spent without an answer (keeping the cache warm, a summary, a model a tool asked): the same store file has it
+//   by day, reason and model, written with the ledger itself; what only the ledger knows has no day, and is said as a sum;
 // - the person an answer belongs to: the input entry's own `author`, never whoever opens the page — two people in one
 //   shared chat are not both charged, and a chat no person has written in belongs to nobody and shows to nobody;
 // - the window: this person's rows, and only theirs.
 //
 // Nothing here asks the access decider, and nothing here asks a chat anything: the page opens at once however many chats a
 // Pi has, and the counting behind it costs file reads.
-import { allow, constant, type FacetHost, type PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
+import { allow, constant, type Context, type FacetHost, type PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { History } from "./contract.ts";
-import { type AnswerSeenRow, rowsOf } from "./history.ts";
+import { type AnswerSeenRow, restOf, rowsOf } from "./history.ts";
 import { readStore } from "./history-pass.ts";
-import { type WalkedRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
+import { type BesideRow, type WalkedRow, HistoryStore, serveHistoryStore } from "./history-store.ts";
 import { bucketAfter, bucketOf, windowStart } from "./lib/src/pc/history-rows.js";
 
 /** How long one pass goes on reading stores, in milliseconds (the reads are synchronous): one store at least, then until this is up. */
@@ -46,6 +48,10 @@ const NOBODY = "This page shows a person their own chats: sign in as yourself to
 
 /** What this page says of itself under the rows: always, in plain words, so a short sum never looks like a whole one. */
 const LIMITS = "Every answer counts on its own day, sub-agents included.";
+
+/** Money whose day nobody noted: said once, beside the sums and never in them. */
+const undated = (cost: number) =>
+	`Another $${cost.toFixed(2)} went to keeping the cache warm and other work without an answer. Its days aren't known, so it isn't in the sums above.`;
 
 /**
  * The session stores of this Pi, by the session each folder is named after (Pi Roam's own layout,
@@ -93,6 +99,18 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 			// person (a worker, the server) is nobody: "" is the bucket of chats no person has written in, which shows to nobody.
 			const person = principal.kind === "person" ? String(principal.person) : undefined;
 
+			/** What of `session`'s ledgers, `ledger` in all, neither an answer nor a dated spend accounts for. */
+			const restIn = async (session: SessionId, ledger: number, besides: number, ctx: Context): Promise<number> => {
+				let answers = 0;
+				let after: string | undefined;
+				do {
+					const page = await store.answers.ofChat.page({ session }, 1_000, ctx, after === undefined ? {} : { after });
+					for (const row of page.items as readonly AnswerSeenRow[]) answers += row.cost;
+					after = page.next;
+				} while (after !== undefined);
+				return restOf(ledger, answers + besides);
+			};
+
 			/**
 			 * Reads what is new in the session stores, for PASS_MS per call, and answers whether nothing is left to read: the past
 			 * once, and after that every answer made since — through the FILES and never through a conversation, so no chat is ever
@@ -123,10 +141,18 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					const mark = marks.get(session);
 					const gone = readStore(file, { after: mark?.upTo ?? 0, who: mark?.who ?? "" });
 					let state: Tried["state"] = gone === undefined ? "failed" : gone.more ? "more" : "read";
-					if (gone !== undefined && gone.upTo > (mark?.upTo ?? 0)) {
+					if (gone !== undefined) {
 						try {
-							await store.add({ session: session as SessionId, rows: gone.answers }, ctx);
-							await store.walkedTo({ store: session, upTo: gone.upTo, who: gone.who }, ctx);
+							if (gone.upTo > (mark?.upTo ?? 0)) {
+								await store.add({ session: session as SessionId, rows: gone.answers }, ctx);
+								await store.walkedTo({ store: session, upTo: gone.upTo, who: gone.who }, ctx);
+							}
+							// A refresh leaves no entry, so these are looked at after every read to the end, not only after a new entry.
+							if (gone.besides.length > 0) await store.addBesides({ session: session as SessionId, who: gone.who, rows: gone.besides }, ctx);
+							if (gone.ledger !== undefined) {
+								const dated = gone.besides.reduce((sum, { cost }) => sum + cost, 0);
+								await store.restIs({ store: session, rest: await restIn(session as SessionId, gone.ledger, dated, ctx) }, ctx);
+							}
 						} catch {
 							state = "failed";
 						}
@@ -145,7 +171,16 @@ export function serveHistory(host: FacetHost<PiRoamPrincipal>): void {
 					// A named query read at call time: `page` (a `self.list` is the factory's own, declared while it builds).
 					if (person === undefined) return { grain, from, to, buckets: [], rows: [], totals: { tokens: 0, cost: 0, chats: 0 }, problem: NOBODY };
 					const rows = (await store.answers.between.page({ person, from, to }, ROWS_MAX, ctx)).items as readonly AnswerSeenRow[];
-					return { grain, from, to, ...rowsOf(rows, { from, to, grain }), problem: LIMITS };
+					const besides = (await store.besides.between.page({ person, from, to }, ROWS_MAX, ctx)).items as readonly BesideRow[];
+					const walked = (await store.walked.all.page({}, ROWS_MAX, ctx)).items as readonly WalkedRow[];
+					const rest = walked.reduce((sum, row) => (row.who === person ? sum + row.rest : sum), 0);
+					return {
+						grain,
+						from,
+						to,
+						...rowsOf(rows, { from, to, grain }, besides),
+						problem: rest < 0.005 ? LIMITS : `${LIMITS} ${undated(rest)}`,
+					};
 				},
 				// Only whether it's finished: how many chats this Pi has, and whose, is not for everyone who may open the page.
 				catchUp: async (_none: Record<string, never>, ctx) => ({ done: await walk(ctx) }),

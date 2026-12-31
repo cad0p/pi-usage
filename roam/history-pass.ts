@@ -17,7 +17,33 @@ import { DatabaseSync } from "node:sqlite";
 import { personOfInput, type AnswerData } from "./history-answers.ts";
 
 /** Some of one store's answers, the newest entry id that was read out of it, and whether entries after it are left. */
-export type StoreRead = { readonly answers: readonly AnswerData[]; readonly upTo: number; readonly who: string; readonly more: boolean };
+export type StoreRead = {
+	readonly answers: readonly AnswerData[];
+	readonly upTo: number;
+	readonly who: string;
+	readonly more: boolean;
+	/** What the store's chats spent without an answer, by day; read with the last piece only. */
+	readonly besides: BesideData[];
+	/** What the store's ledgers come to in all; undefined before the last piece, or when there is none to read. */
+	readonly ledger?: number;
+};
+
+/** What one conversation spent on one UTC day without an answer to show for it, for one reason: so far, never since last time. */
+export type BesideData = {
+	readonly conversation: string;
+	/** The day's midnight, as an epoch. */
+	readonly day: number;
+	/** Why: "warming", "compaction", "tools" or a word a later Pi Roam uses. */
+	readonly what: string;
+	/** "provider/model", or a tool's name for "tools". */
+	readonly model: string;
+	readonly tokens: number;
+	readonly cost: number;
+};
+
+/** The ledger of a conversation, and the document beside it that says on which day what no answer shows was spent (Pi Roam's patch 0179). */
+const LEDGER = "pi.usage";
+const BESIDE = "pc.usage.beside";
 
 /** The entries table of a Durable store, as its schema names it. */
 const ENTRIES = "pi.harness.durable:entries";
@@ -45,6 +71,40 @@ type Record = {
 	readonly data?: unknown;
 	readonly model?: readonly { readonly provider?: string; readonly model?: string; readonly timestamp?: number; readonly usage?: unknown }[];
 };
+
+type Sums = Readonly<globalThis.Record<string, { readonly tokens?: number; readonly totalTokens?: number; readonly cost?: number | { readonly total?: number } }>>;
+
+/** The newest state of every ledger and every document beside one, in one store. Both keep whole states, never a difference. */
+function spentIn(db: DatabaseSync): { besides: BesideData[]; ledger?: number } {
+	const besides: BesideData[] = [];
+	let ledger: number | undefined;
+	try {
+		const rows = db
+			.prepare(
+				`SELECT d.kind AS kind, d.namespace AS namespace, (SELECT r.content FROM chord_revisions r WHERE r.document_id = d.id AND r.kind = 'base' ORDER BY r.seq DESC LIMIT 1) AS content
+				FROM chord_documents d WHERE d.owner = 'pi.harness.durable' AND d.kind IN ('${LEDGER}', '${BESIDE}')`,
+			)
+			.all() as unknown as { kind: string; namespace: string; content: string | null }[];
+		for (const { kind, namespace, content } of rows) {
+			if (content === null) continue;
+			const state = JSON.parse(content);
+			if (kind === LEDGER) {
+				for (const bucket of [state.models, state.tools] as Sums[])
+					for (const one of Object.values(bucket ?? {})) ledger = (ledger ?? 0) + (typeof one.cost === "object" ? (one.cost.total ?? 0) : 0);
+				continue;
+			}
+			const conversation = namespace.slice(namespace.indexOf(":") + 1);
+			for (const [day, reasons] of Object.entries((state.days ?? {}) as globalThis.Record<string, globalThis.Record<string, Sums>>))
+				for (const [what, models] of Object.entries(reasons))
+					for (const [model, { tokens, cost }] of Object.entries(models))
+						besides.push({ conversation, day: Number(day), what, model, tokens: tokens ?? 0, cost: typeof cost === "number" ? cost : 0 });
+		}
+	} catch {
+		// Another Pi Roam's layout: the answers still count.
+		return { besides: [] };
+	}
+	return ledger === undefined ? { besides } : { besides, ledger };
+}
 
 /** One line of this history, from one record: the same row the worker half writes (history-answers.ts). */
 function rowOf(record: Record, conversation: string, entry: number, person: string): AnswerData | undefined {
@@ -94,6 +154,8 @@ export function readStore(file: string, from: { readonly after?: number; readonl
 		// Belt and braces: a readable handle that is told not to write, and not to wait on a chat that is writing.
 		db.exec("PRAGMA query_only = 1");
 		db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
+		// One moment of the store for all that is read: a ledger never has an answer the entries below don't have yet.
+		db.exec("BEGIN");
 		// Only what is newer than the mark: an indexed range by entry id, so a chat with thousands of answers is paid for once.
 		const rows = db
 			.prepare(`SELECT id, conversation_id, record FROM "${ENTRIES}" WHERE id > ? ORDER BY id ASC LIMIT ${ENTRIES_MAX}`)
@@ -118,7 +180,8 @@ export function readStore(file: string, from: { readonly after?: number; readonl
 			const one = rowOf(record, String(row.conversation_id), Number(row.id), who);
 			if (one !== undefined) answers.push(one);
 		}
-		return { answers, upTo, who, more: rows.length === ENTRIES_MAX };
+		const more = rows.length === ENTRIES_MAX;
+		return { answers, upTo, who, more, ...(more ? { besides: [] } : spentIn(db)) };
 	} catch {
 		return undefined;
 	} finally {

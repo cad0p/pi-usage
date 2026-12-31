@@ -23,11 +23,21 @@ export type AnswerSeenRow = {
 	readonly cost: number;
 };
 
+/** What a chat spent on one UTC day (`day`, its midnight) without an answer, for one reason (`what`) and one model. */
+export type BesideSeen = {
+	readonly session: string;
+	readonly day: number;
+	readonly what: string;
+	readonly model: string;
+	readonly tokens: number;
+	readonly cost: number;
+};
+
 /** One bucket of the window: its own totals, and how many chats spent in it. */
 export type BucketRow = { readonly at: number; readonly tokens: number; readonly cost: number; readonly chats: number };
 
-/** One model in one bucket. */
-export type FigureRow = { readonly at: number; readonly model: string; readonly tokens: number; readonly cost: number; readonly chats: number };
+/** One model in one bucket: its answers, or with `what` what it cost for that reason, without an answer. */
+export type FigureRow = { readonly at: number; readonly model: string; readonly what?: string; readonly tokens: number; readonly cost: number; readonly chats: number };
 
 /** What a window holds: its buckets, the models of each, and its totals. */
 export type Window = {
@@ -37,17 +47,28 @@ export type Window = {
 };
 
 /** The key a row of a bucket is found by. */
-const keyOf = (at: number, model: string) => at + "|" + model;
+const keyOf = (at: number, model: string, what = "") => at + "|" + what + "|" + model;
+
+/** What of a ledger the known parts don't account for: never below zero, and no crumb of a float's rounding. */
+export function restOf(ledger: number, known: number): number {
+	const rest = ledger - known;
+	return rest < 1e-6 ? 0 : rest;
+}
 
 /**
  * The rows of the window [`from`, `to`) for `grain`. A day is its own bucket; months sum the days at every read, so a
  * month still running shows what it has. `chats` counts the CHATS behind a row once each — a sub-agent's answers are its
  * chat's, so a chat with three agents is still one chat — and a bucket's counts each chat that spent anything in it.
- * Newest bucket first, and inside a bucket the most tokens first, so two people read the same list the same way.
+ * Newest bucket first, and inside a bucket the most tokens first, what was spent without an answer after the answers, so
+ * two people read the same list the same way.
  */
-export function rowsOf(answers: readonly AnswerSeenRow[], window: { readonly from: number; readonly to: number; readonly grain: "day" | "month" }): Window {
+export function rowsOf(
+	answers: readonly AnswerSeenRow[],
+	window: { readonly from: number; readonly to: number; readonly grain: "day" | "month" },
+	besides: readonly BesideSeen[] = [],
+): Window {
 	const { from, to, grain } = window;
-	const figures = new Map<string, { at: number; model: string; figure: ReturnType<typeof emptyRow> }>();
+	const figures = new Map<string, { at: number; model: string; what?: string; figure: ReturnType<typeof emptyRow> }>();
 	const chats = new Map<string, Set<string>>();
 	const everyone = new Set<string>();
 	for (const answer of answers) {
@@ -62,22 +83,33 @@ export function rowsOf(answers: readonly AnswerSeenRow[], window: { readonly fro
 		chats.set(key, set);
 		everyone.add(answer.session);
 	}
+	for (const { session, day, what, model, tokens: spent, cost: paid } of besides) {
+		if (day < from || day >= to) continue;
+		const at = bucketOf(grain, day);
+		const key = keyOf(at, model, what);
+		const held = figures.get(key) ?? { at, model, what, figure: emptyRow() };
+		addRow(held.figure, { ...emptyRow(), tokens: spent, cost: paid });
+		figures.set(key, held);
+		chats.set(key, (chats.get(key) ?? new Set<string>()).add(session));
+		everyone.add(session);
+	}
 	const rows: FigureRow[] = [];
 	const buckets = new Map<number, { at: number; tokens: number; cost: number; sessions: Set<string> }>();
 	let tokens = 0;
 	let cost = 0;
-	for (const [key, { at, model, figure }] of figures) {
+	for (const [key, { at, model, what, figure }] of figures) {
 		const held = chats.get(key);
 		tokens += figure.tokens;
 		cost += figure.cost;
-		rows.push({ at, model, tokens: figure.tokens, cost: figure.cost, chats: held?.size ?? 0 });
+		rows.push({ at, model, ...(what === undefined ? {} : { what }), tokens: figure.tokens, cost: figure.cost, chats: held?.size ?? 0 });
 		const bucket = buckets.get(at) ?? { at, tokens: 0, cost: 0, sessions: new Set<string>() };
 		bucket.tokens += figure.tokens;
 		bucket.cost += figure.cost;
 		for (const session of held ?? []) bucket.sessions.add(session);
 		buckets.set(at, bucket);
 	}
-	rows.sort((a, b) => (a.at === b.at ? b.tokens - a.tokens : b.at - a.at));
+	const late = (row: FigureRow) => (row.what === undefined ? 0 : 1);
+	rows.sort((a, b) => b.at - a.at || late(a) - late(b) || b.tokens - a.tokens);
 	const out = [...buckets.values()]
 		.sort((a, b) => b.at - a.at)
 		.map(({ at, tokens: bucketTokens, cost: bucketCost, sessions: set }) => ({
