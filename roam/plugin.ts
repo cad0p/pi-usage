@@ -37,6 +37,10 @@ export const messages = usagePlugin.messages({
 		haveRoom: (accounts: string) => `${accounts} have room now.`,
 		andMore: (accounts: string, more: number) => `${accounts} and ${more} more`,
 		accounts: (provider: string, count: number) => `${provider} · ${count} accounts`,
+		resets: (count: number, days: string, all: boolean) =>
+			`${count === 1 ? "1 usage reset" : `${count} usage resets`}${days === "" ? "" : all ? `, ${count === 1 ? "expires" : "expire"} ${days}` : `, the first expires ${days}`}`,
+		noResets: "No usage resets",
+		resetsPage: (provider: string) => `${provider} shows usage resets on its own page`,
 		apiKey: "API key, pay as you go",
 		noNumbers: "no numbers",
 		under: "under 50% used",
@@ -79,6 +83,10 @@ export const messages = usagePlugin.messages({
 		haveRoom: (accounts: string) => `${accounts} haben noch Platz.`,
 		andMore: (accounts: string, more: number) => `${accounts} und ${more} ${more === 1 ? "weiteres" : "weitere"}`,
 		accounts: (provider: string, count: number) => `${provider} · ${count} Konten`,
+		resets: (count: number, days: string, all: boolean) =>
+			`${count === 1 ? "1 Limit-Reset" : `${count} Limit-Resets`}${days === "" ? "" : all ? `, Ablauf ${days}` : `, erster Ablauf ${days}`}`,
+		noResets: "Keine Limit-Resets",
+		resetsPage: (provider: string) => `${provider} zeigt Limit-Resets auf der eigenen Seite`,
 		apiKey: "API-Schlüssel, nach Verbrauch",
 		noNumbers: "keine Zahlen",
 		under: "unter 50 % genutzt",

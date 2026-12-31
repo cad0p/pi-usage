@@ -9,6 +9,7 @@
 import { bar, percentText, ringGlyph, thresholdKey, wholeUsed } from "./theme.js";
 import { errorCaption, errorKind } from "../providers/error-kind.js";
 import { humanDuration, humanReset, selectPrimaryWindow } from "../model.js";
+import { resetsText } from "../resets.js";
 
 const FAMILY_SHORT = {
   claude: "C",
@@ -266,6 +267,8 @@ export function renderProviderLines(provider, paint, contentWidth = MAX_WIDTH, o
   for (const window of provider.windows) {
     lines.push(`  ${paint("dim", window.label.padEnd(labelWidth))}  ${renderWindow(window, paint, contentWidth)}`);
   }
+  const resets = resetsText(provider.resets);
+  if (resets !== "") lines.push(`  ${paint("accent", clip(resets, contentWidth - 2))}`);
   return lines;
 }
 

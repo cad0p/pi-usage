@@ -1,0 +1,156 @@
+/**
+ * Usage resets: what an account can use, once each, to empty a used-up window before its time. How many it has and when
+ * they expire. Reading only: nothing in pi-usage can use one, because that can't be undone.
+ *
+ * Three states, never mixed up: a count (0 is one the provider said), a page (the provider says it shows them only
+ * there), and no value at all, which is "unknown" and is drawn as nothing.
+ */
+
+import { finiteNumber, humanDuration, stringValue } from "./model.js";
+
+/** Where Claude shows them, by its own help: support.claude.com/en/articles/17007452-what-is-a-limit-reset */
+const CLAUDE_PAGE = "https://claude.ai/settings/usage";
+
+const DAY_MS = 86_400_000;
+
+/**
+ * @typedef {Object} Resets
+ * @property {number} [count]        How many the account has now. Absent with `page`.
+ * @property {string[]} [expiresAt]  ISO times, soonest first: of as many of them as the provider told.
+ * @property {string} [page]         The provider answers that it shows them only on its own page: this one.
+ */
+
+/** @param {unknown} value @returns {Record<string, any>} */
+const record = (value) => (value && typeof value === "object" && !Array.isArray(value) ? /** @type {Record<string, any>} */ (value) : {});
+
+/** @param {unknown} value @returns {number | null} */
+function countOf(value) {
+  const count = finiteNumber(value);
+  return count !== null && Number.isInteger(count) && count >= 0 ? count : null;
+}
+
+/**
+ * An expiry that was told. NaN for one that can't be read, null for none.
+ *
+ * @param {unknown} value
+ */
+const timeOf = (value) => (value === null || value === undefined || value === "" ? null : Date.parse(stringValue(value) ?? ""));
+
+/** @param {number[]} times */
+const sorted = (times) => [...times].sort((a, b) => a - b).map((time) => new Date(time).toISOString());
+
+/**
+ * ChatGPT's resets. The usage answer has the count; the list (a read of its own) has the dates, and may be missing.
+ * Dates that are past stay in, here and for Claude: a kept answer is read again later, and resetsLeft takes them off the count.
+ *
+ * @param {unknown} summary  `rate_limit_reset_credits` of the usage answer.
+ * @param {unknown} list     The answer of `rate-limit-reset-credits`, if there is one.
+ * @returns {Resets | undefined}
+ */
+export function chatgptResets(summary, list) {
+  const count = countOf(record(summary).available_count);
+  if (count === null) return undefined;
+  const credits = record(list).credits;
+  const times = (Array.isArray(credits) ? credits : [])
+    .map(record)
+    .filter((one) => one.reset_type === "codex_rate_limits" && one.status === "available")
+    .map((one) => timeOf(one.expires_at))
+    .filter((time) => time !== null && !Number.isNaN(time));
+  // More dates than resets: the soonest are the ones that are gone.
+  return { count, expiresAt: sorted(/** @type {number[]} */ (times)).slice(Math.max(0, times.length - count)) };
+}
+
+/**
+ * Claude's resets, `cedar_ember` of its usage answer. It tells them to its own apps alone and says "surface" to any
+ * other, pi-usage included: that is not 0.
+ *
+ * @param {unknown} answer
+ * @returns {Resets | undefined}
+ */
+export function claudeResets(answer) {
+  const { eligible, ineligible_reason: reason, grants } = record(answer);
+  if (eligible === false && reason === "surface") return { page: CLAUDE_PAGE };
+  if (eligible !== true || !Array.isArray(grants)) return undefined;
+  let count = 0;
+  let unsure = false;
+  /** @type {number[]} */
+  const times = [];
+  for (const grant of grants.map(record)) {
+    const left = countOf(grant.resets_left);
+    const ends = timeOf(grant.ends_at);
+    if (left === 0) continue;
+    // One it can't read, or can't be used at this moment, is neither one he has nor none.
+    if (left === null || Number.isNaN(ends) || grant.paused === true || grant.usable_now === false) {
+      unsure = true;
+      continue;
+    }
+    count += left;
+    if (ends !== null) for (let each = 0; each < Math.min(left, 32); each++) times.push(ends);
+  }
+  return count === 0 && unsure ? undefined : { count, expiresAt: sorted(times) };
+}
+
+/**
+ * What is left of them now: earlier numbers can hold one that expired since. Undefined when that leaves none, because
+ * the provider hasn't said 0.
+ *
+ * @param {Resets | null | undefined} resets
+ * @param {number} [now]
+ * @returns {{ count: number, expiresAt: string[] } | undefined}
+ */
+export function resetsLeft(resets, now = Date.now()) {
+  if (typeof resets?.count !== "number") return undefined;
+  const told = resets.expiresAt ?? [];
+  const expiresAt = told.filter((time) => Date.parse(time) > now);
+  const count = resets.count - (told.length - expiresAt.length);
+  return count <= 0 && resets.count > 0 ? undefined : { count, expiresAt };
+}
+
+/**
+ * Under a day the time that is left says more than a date: "in 5h 12m", "Jan 14", "Jan 14, 2028".
+ *
+ * @param {string} time
+ * @param {number} now
+ * @param {string | undefined} locale
+ */
+function expiryText(time, now, locale) {
+  const at = Date.parse(time);
+  if (at - now < DAY_MS) return `in ${humanDuration(Math.max(60, Math.round((at - now) / 1000)))}`;
+  const far = at - now > 180 * DAY_MS && new Date(at).getFullYear() !== new Date(now).getFullYear();
+  return new Date(at).toLocaleDateString(locale, { day: "numeric", month: "short", ...(far ? { year: "numeric" } : {}) });
+}
+
+/** Of more days than this the soonest are named: those are the ones that matter. */
+const SHOWN = 3;
+
+/**
+ * How a line says it. `days` is "" when nobody told any, and one day when `all` is false: the first of them to expire.
+ *
+ * @param {number} count
+ * @param {string} days
+ * @param {boolean} all
+ */
+function english(count, days, all) {
+  const what = count === 1 ? "1 usage reset" : `${count} usage resets`;
+  if (days === "") return what;
+  return all ? `${what}, ${count === 1 ? "expires" : "expire"} ${days}` : `${what}, the first expires ${days}`;
+}
+
+/**
+ * "2 usage resets, expire Jan 14, Jan 20", for the pi CLI and Pi Roam alike. "" when it isn't known.
+ *
+ * @param {Resets | null | undefined} resets
+ * @param {{ now?: number, locale?: string, none?: string, say?: typeof english }} [options]  `none`: what 0 is called;
+ *   `say`: the sentence in another language.
+ * @returns {string}
+ */
+export function resetsText(resets, { now = Date.now(), locale, none = "", say = english } = {}) {
+  const left = resetsLeft(resets, now);
+  if (left === undefined) return "";
+  const { count, expiresAt } = left;
+  if (count === 0) return none;
+  const all = expiresAt.length === count;
+  const days = [...new Set(expiresAt.map((time) => expiryText(time, now, locale)))];
+  if (!all) return say(count, days[0] ?? "", false);
+  return say(count, days.slice(0, SHOWN).join(", ") + (days.length > SHOWN ? ", …" : ""), true);
+}

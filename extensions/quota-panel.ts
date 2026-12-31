@@ -42,6 +42,7 @@ import { isKeyRelease, matchesKey, matchesPrintable } from "../src/overlay-keys.
 import { noteReport } from "../src/note-report.js";
 import { mergeLastGood } from "../src/sticky.js";
 import { wholeUsed } from "../src/render/theme.js";
+import { resetsText } from "../src/resets.js";
 import { readRefreshState, resolveFamilyTtls, staleFamilies, writeRefreshState } from "../src/refresh.js";
 
 // The in-process collector does not pass through the CLI's sticky layer, so this
@@ -85,6 +86,8 @@ type QuotaProvider = {
   sharedSlots?: Array<string | null>;
   plan: string | null;
   windows: QuotaWindow[];
+  /** Usage resets the account has; absent when nobody knows (src/resets.js). */
+  resets?: { count?: number; expiresAt?: string[]; page?: string };
   error: string | null;
   note?: string | null;
   ok: boolean;
@@ -889,6 +892,8 @@ export function renderAccountRows(accounts: QuotaProvider[], theme: Theme, stats
     const today = accountTodayTokens(stats, account, labels[index]);
     const tokens = today > 0 ? ` · ${formatTokens(today)} today` : "";
     lines.push(`  ${label}  ${paint(band.color, band.glyph)} ${cells.join(theme.fg("dim", " · "))}${theme.fg("dim", tokens)}`);
+    const resets = resetsText(account.resets);
+    if (resets !== "") lines.push(`  ${" ".repeat(width)}  ${theme.fg("accent", resets)}`);
   });
   return lines;
 }
@@ -949,6 +954,10 @@ export function renderProviderLines(provider: QuotaProvider, theme: Theme, local
           `${theme.fg("dim", "used")}${reset}`,
       );
     }
+    const resets = resetsText(provider.resets);
+    // 0 is said here, where one account has the room for it: the provider answered it. Unknown is no line.
+    if (resets !== "") lines.push(`  ${theme.fg("accent", resets)}`);
+    else if (provider.resets?.count === 0) lines.push(`  ${theme.fg("dim", "no usage resets")}`);
   }
 
   // Local token stats survive a failed quota probe: the credential may be

@@ -47,6 +47,10 @@ const Account = obj({
 	key: bool(),
 	/** Absent when the account reports no percentage. */
 	top: opt(Top),
+	/** Its usage resets: how many, and when they expire (ISO times), of as many as the provider told. Absent: nobody knows. */
+	resets: opt(obj({ count: int({ min: 0 }), expiresAt: arr(str()) })),
+	/** The provider just said that it shows them only on its own page: this one. */
+	resetsPage: opt(str()),
 	note: str(),
 	/** How old the numbers are, when the provider gives no new ones just now; else empty. */
 	stale: str(),
@@ -64,7 +68,7 @@ export type UsageAnswer = Static<typeof Answer>;
 
 /** Owners only (server.ts): the accounts are theirs. */
 export const Usage = usagePlugin.remote("usage", {
-	version: 6,
+	version: 8,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

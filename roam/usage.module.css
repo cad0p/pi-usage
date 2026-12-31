@@ -131,6 +131,15 @@
 	color: var(--semantic-color-text-negative);
 }
 
+.resets,
+.resetsPage {
+	grid-column: 1 / -1;
+	margin: 0;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-primary);
+}
+
 .names {
 	grid-column: 1 / -1;
 	margin: 0;

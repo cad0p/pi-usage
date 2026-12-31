@@ -8,15 +8,22 @@
  * Windows: `rate_limit.primary_window` (5h) and `rate_limit.secondary_window`
  * (weekly), each `{ used_percent, limit_window_seconds, reset_after_seconds, reset_at }`.
  *
+ * `rate_limit_reset_credits.available_count` says how many usage resets the account has. When it has any, a second read
+ * (`/wham/rate-limit-reset-credits`) says when they expire; it may fail without touching anything else.
+ *
  * No refresh is attempted: OpenAI rotates the refresh token, so refreshing here
  * would invalidate the copy Pi has stored.
  */
 
 import { buildWindow, clampPercent, degradedResult, displayIdentity, finiteNumber, parseReset, parseResetSeconds, stringValue, windowFromSeconds } from "../model.js";
 import { requestJson } from "../http.js";
+import { chatgptResets } from "../resets.js";
 import { extractChatGptAccountId } from "../auth/jwt.js";
 
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
+const RESETS_URL = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
+/** The dates are an extra: a page waits for the numbers, not for them. */
+const RESETS_TIMEOUT_MS = 4000;
 
 /**
  * @param {unknown} value
@@ -154,10 +161,18 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
+  let resets = chatgptResets(body.rate_limit_reset_credits, undefined);
+  if (resets?.count) {
+    const timeoutMs = Math.min(options.timeoutMs ?? RESETS_TIMEOUT_MS, RESETS_TIMEOUT_MS);
+    const list = await requestJson(RESETS_URL, { headers, fetchFn: options.fetchFn, timeoutMs });
+    if (list.ok) resets = chatgptResets(body.rate_limit_reset_credits, list.body);
+  }
+
   return {
     ...base,
     plan,
     windows,
+    ...(resets === undefined ? {} : { resets }),
     error: null,
     ok: true,
     updatedAt: new Date(now).toISOString(),

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { AccountUsage, UsageWindow } from "./contract.ts";
 import { hasRoom, type Latest, shownOf } from "./latest.ts";
 import { humanDuration } from "./lib/src/model.js";
+import { resetsText } from "./lib/src/resets.js";
 import { messages } from "./plugin.ts";
 import { evenOf, firstOf, usedUpOf } from "./windows.ts";
 
@@ -47,6 +48,9 @@ export function useWords(latest: Latest) {
 	};
 	const usedUp = (account: AccountUsage, window: UsageWindow) =>
 		usedUpOf(account) === undefined && account.windows.length > 1 ? t("allUsedUp", timeOf(window)) : t("usedUp", windowOf(window), timeOf(window));
+	/** Its usage resets and when they expire, by this device's clock and dates; "" when nobody knows. */
+	const resetsOf = ({ resets }: AccountUsage) =>
+		resetsText(resets, { none: t("noResets"), say: (count: number, days: string, all: boolean) => t("resets", count, days, all) });
 	/** With nothing to use first, the open chat's account nearly used up: which window, and who has room. */
 	const goneLine = () => {
 		const { account, top, others } = shownOf(latest);
@@ -65,7 +69,7 @@ export function useWords(latest: Latest) {
 		if (found.problem !== "") return found.problem;
 		return shownOf(latest).account === undefined ? t("notReported") : "";
 	};
-	return { t, first, windowOf, timeOf, evenOf: (window: UsageWindow) => evenOf(window, past), renewsOf, usedUp, firstLine, goneLine, missingLine };
+	return { t, first, windowOf, timeOf, evenOf: (window: UsageWindow) => evenOf(window, past), renewsOf, resetsOf, usedUp, firstLine, goneLine, missingLine };
 }
 
 export type Words = ReturnType<typeof useWords>;

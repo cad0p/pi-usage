@@ -31,6 +31,7 @@
  *   key first; absent on an ordinary row.
  * @property {string | null} plan
  * @property {QuotaWindow[]} windows
+ * @property {import("./resets.js").Resets} [resets]  Usage resets the account has; absent when nobody knows.
  * @property {string | null} error         Degradation message; null when healthy.
  * @property {boolean} ok
  * @property {string} updatedAt            ISO timestamp.

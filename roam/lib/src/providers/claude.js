@@ -5,6 +5,9 @@
  * Required: the OAuth beta header; a plain Bearer token is rejected without it.
  * Windows: `five_hour` and `seven_day`, each `{ utilization, resets_at }`.
  *
+ * `cedar_ember=1` asks for the account's usage resets too. Claude tells those only to its own apps; pi-usage asks under
+ * its own name and takes that answer for what it is (src/resets.js).
+ *
  * Two sources feed this provider, and the caller picks one:
  *
  *   - Pi's own `anthropic` entry in auth.json;
@@ -20,8 +23,9 @@
 
 import { degradedResult, buildWindow, clampPercent, displayIdentity, finiteNumber, parseReset, stringValue } from "../model.js";
 import { requestJson } from "../http.js";
+import { claudeResets } from "../resets.js";
 
-const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
+const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1";
 
 /**
  * @param {unknown} value
@@ -207,8 +211,11 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
+  const resets = claudeResets(body.cedar_ember);
+
   return {
     ...base,
+    ...(resets === undefined ? {} : { resets }),
     // Claude Code reports the subscription tier it signed in with; Pi's own entry
     // carries no plan field at all.
     plan: credential.planType ?? null,
