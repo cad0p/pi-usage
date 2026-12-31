@@ -260,38 +260,109 @@
 	}
 }
 
-/* The section stays at the bottom of the panel's list while the chats scroll under it. */
+/* The section's place in the panel's column, after the chats' scroller (section.tsx): the section itself is the column's
+   item, so the two share the height. */
+.place {
+	display: contents;
+}
+
+/* Never taller than its accounts, than what the person dragged it to (by default half the window), or than the chats
+   leave; never under its row and about three more. */
 .section {
-	margin-inline: calc(-1 * var(--rail-inset, 0px));
-	padding-inline: var(--rail-inset, 0px);
-	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	--usage-row: var(--semantic-dimension-size-large);
+
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	min-block-size: 0;
 	background: var(--semantic-color-background-canvas);
 }
 
-/* With few chats too: the list's own boxes fill the panel and the section goes to their end. If Pi Roam nests them another
-   way one day, the section sits right under the last chat instead. */
-div:has(> nav > div > section > .section) {
-	display: flex;
-	flex-direction: column;
+.section[data-pc-usage-section="open"] {
+	flex: 0 1 auto;
+	max-block-size: max(var(--usage-height, 50dvb), calc(4 * var(--usage-row)));
 }
 
-/* In the drawer that box is already as tall as the room above the bottom row. */
-@media (width >= 48rem) {
-	div:has(> nav > div > section > .section) {
-		min-block-size: 100%;
+/* The chats keep New, Search and a few of their rows, whatever the drag asks for. */
+div:has(+ .place > .section[data-pc-usage-section="open"]) {
+	flex: 1 1 0;
+	min-block-size: min(18rem, 45dvb);
+}
+
+.top {
+	position: relative;
+	flex: none;
+	padding-inline: var(--rail-inset, 0px);
+}
+
+.section[data-pc-usage-section="closed"] > .top {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.section[data-pc-usage-section="open"] > .top {
+	/* While it is dragged the row has the pointer, and so its cursor. */
+	cursor: row-resize;
+	touch-action: none;
+	user-select: none;
+}
+
+/* The line above Usage, as Pi Roam's own borders between panes: a hairline whose strip takes the pointer wider. */
+.edge {
+	position: relative;
+	z-index: 1;
+	block-size: var(--semantic-dimension-border-width-small);
+	margin-inline: calc(-1 * var(--rail-inset, 0px));
+	background: var(--semantic-color-border-secondary);
+	cursor: row-resize;
+	outline: none;
+}
+
+.edge::before {
+	position: absolute;
+	inset-block: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	inset-inline: 0;
+	content: "";
+}
+
+/* The short bar of Pi Roam's own sheets says that the edge moves: while the pointer is near, and always where a finger
+   has none. */
+.edge::after {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-x-small);
+	inset-inline: 0;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-border-width-focus-halo);
+	margin-inline: auto;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-border-primary);
+	opacity: 0;
+	content: "";
+}
+
+.top:is(:hover, :active) > .edge::after,
+.edge:focus-visible::after {
+	opacity: 1;
+}
+
+@media (width < 48rem), (hover: none) {
+	.edge::after {
+		opacity: 1;
 	}
 }
 
-nav:has(> div > section > .section),
-div:has(> section > .section) {
-	flex: 1 0 auto;
+.edge:hover {
+	background: var(--semantic-color-border-primary);
 }
 
-section:has(> .section) {
-	margin-block-start: auto;
-	position: sticky;
-	inset-block-end: 0;
-	z-index: 2;
+.edge:focus-visible {
+	background: var(--semantic-color-focus-ring);
+}
+
+@media (forced-colors: active) {
+	.edge {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
 }
 
 .fold {
@@ -358,15 +429,17 @@ section:has(> .section) {
 	block-size: var(--semantic-dimension-size-icon);
 }
 
-/* Five accounts of two windows fit a phone; more scroll here, and the chats keep the rest. */
+.scroll {
+	flex: 0 1 auto;
+}
+
 .list {
 	display: grid;
+	align-content: start;
 	gap: var(--semantic-dimension-space-gap-small);
-	max-block-size: 50dvb;
-	overflow-y: auto;
 	overscroll-behavior: contain;
 	padding-block: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
-	padding-inline: var(--rail-row-start, 0px) var(--rail-row-end, 0px);
+	padding-inline: calc(var(--rail-inset, 0px) + var(--rail-row-start, 0px)) calc(var(--rail-inset, 0px) + var(--rail-row-end, 0px));
 }
 
 @media (width < 48rem) {

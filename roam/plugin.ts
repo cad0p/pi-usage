@@ -8,6 +8,7 @@ export const usagePlugin = plugin("pc.usage");
 export const messages = usagePlugin.messages({
 	en: {
 		Usage: "Usage",
+		resize: "Resize Usage",
 		"How much of each account is used, and when it resets": "How much of each account is used, and when it resets",
 		"5h": "5 hours",
 		day: "Day",
@@ -49,6 +50,7 @@ export const messages = usagePlugin.messages({
 	},
 	de: {
 		Usage: "Nutzung",
+		resize: "Höhe der Nutzung ändern",
 		"How much of each account is used, and when it resets": "Wie viel von jedem Konto verbraucht ist und wann es sich erneuert",
 		"5h": "5 Stunden",
 		day: "Tag",
