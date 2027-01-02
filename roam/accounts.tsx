@@ -80,7 +80,6 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 	const together = [...waiting].filter(([, those]) => those.length >= SAME);
 	const single = accounts.filter((account) => !together.some(([, those]) => those.includes(account)));
 	const rank = (account: AccountUsage) => (account === marks.here ? 0 : account.windows.length === 0 ? 3 : waitsFor(account) === undefined ? 1 : 2);
-	const page = full ? accounts.find(({ resetsPage }) => resetsPage !== undefined)?.resetsPage : undefined;
 	const ordered = [...single].sort((a, b) => rank(a) - rank(b));
 	return (
 		<section aria-label={provider} className={styles.provider} data-pc-usage-provider={provider}>
@@ -98,13 +97,6 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 					{full ? <p className={styles.names}>{those.map(({ name }) => name).join(", ")}</p> : null}
 				</div>
 			))}
-			{page === undefined ? null : (
-				<p className={styles.resetsPage}>
-					<Link data-pc-usage-resets-page="" href={page} rel="noreferrer" target="_blank" variant="inherit">
-						{t("resetsPage", provider)}
-					</Link>
-				</p>
-			)}
 		</section>
 	);
 }
@@ -113,7 +105,7 @@ type AccountProps = Marks & { readonly account: AccountUsage; readonly name: str
 
 function Account({ account, name, full, here, first, words }: AccountProps) {
 	const { t, windowOf, renewsOf, resetsOf, usedUp } = words;
-	const { note, stale, bad, key } = account;
+	const { note, stale, bad, key, email } = account;
 	const out = waitsFor(account);
 	// Every window empty is one line too; a used-up week leaves the month beside it standing.
 	const windows = out !== undefined && usedUpOf(account) === undefined ? [out] : rowsOf(account);
@@ -144,6 +136,16 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 				</p>
 			)}
 			{said === "" ? null : <p className={bad ? styles.bad : styles.quiet}>{said}</p>}
+			{!full || account.resetsPage === undefined ? null : (
+				// Its own page, opened on its own address: a browser already signed in as another account stays that one, so
+				// the link can only fill the form, and the address it is meant for stands beside it.
+				<p className={styles.resetsPage}>
+					<Link data-pc-usage-resets-page="" href={account.resetsPage} rel="noreferrer" target="_blank" variant="inherit">
+						{t("resetsPage", account.provider)}
+					</Link>
+					{email === "" ? null : <span className={styles.resetsEmail}>{` · ${email}`}</span>}
+				</p>
+			)}
 		</section>
 	);
 }

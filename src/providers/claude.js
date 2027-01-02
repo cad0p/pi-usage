@@ -5,8 +5,10 @@
  * Required: the OAuth beta header; a plain Bearer token is rejected without it.
  * Windows: `five_hour` and `seven_day`, each `{ utilization, resets_at }`.
  *
- * `cedar_ember=1` asks for the account's usage resets too. Claude tells those only to its own apps; pi-usage asks under
- * its own name and takes that answer for what it is (src/resets.js).
+ * `cedar_ember=1&skip_spend=1` asks for the account's usage resets too. Claude tells those to Claude Code, and to
+ * pi-usage it answered `ineligible_reason: "surface"` — not 0, "not for you" — so this one read goes out under Claude
+ * Code's name (Pier's yes, 2027-01-02: this read only; nothing here, and nothing in pi-usage, can use a reset). What
+ * comes back is taken for what it is (src/resets.js): a count when Claude says `eligible`, the page otherwise.
  *
  * Two sources feed this provider, and the caller picks one:
  *
@@ -25,7 +27,19 @@ import { degradedResult, buildWindow, clampPercent, displayIdentity, finiteNumbe
 import { requestJson } from "../http.js";
 import { claudeResets } from "../resets.js";
 
-const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1";
+/**
+ * Claude Code's own version, in the one place it is named: Pi sends `claude-cli/<version>` when it talks to Claude with
+ * a subscription token, and keeps that version as `claudeCodeVersion` in
+ * `dist/bundle/chunks/anthropic-messages-*.js`. This is the same number, so moving it is one line in each, never a
+ * number made up here. The "(external, cli)" mark is how a Claude Code client that is not Anthropic's own app names
+ * itself: measured 2027-01-02, without it Claude answers `"surface"` and the resets are refused.
+ */
+export const CLAUDE_CODE_VERSION = "2.1.322";
+
+/** The name this read carries, and nothing else in pi-usage does. */
+const CLAUDE_CLI_NAME = `claude-cli/${CLAUDE_CODE_VERSION} (external, cli)`;
+
+const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1";
 
 /**
  * @param {unknown} value
@@ -169,6 +183,7 @@ export async function fetchQuota(credential, options = {}) {
       Authorization: `Bearer ${credential.access}`,
       "anthropic-version": "2023-06-01",
       "anthropic-beta": "oauth-2025-04-20",
+      "user-agent": CLAUDE_CLI_NAME,
     },
     fetchFn: options.fetchFn,
     timeoutMs: options.timeoutMs,
@@ -211,7 +226,7 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
-  const resets = claudeResets(body.cedar_ember);
+  const resets = claudeResets(body.cedar_ember, credential.email);
 
   return {
     ...base,

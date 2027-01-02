@@ -11,6 +11,24 @@ import { finiteNumber, humanDuration, stringValue } from "./model.js";
 /** Where Claude shows them, by its own help: support.claude.com/en/articles/17007452-what-is-a-limit-reset */
 const CLAUDE_PAGE = "https://claude.ai/settings/usage";
 
+/**
+ * The usage page reached through Claude's sign-in form with this account's own address filled in.
+ *
+ * Measured 2027-01-02 in a browser signed out of everything: `/login?email=<addr>` puts the address in the field, while
+ * the usage link itself drops it (`/settings/usage?email=` bounces to the form with the field empty), and `next=` is
+ * thrown away. `returnTo` is Claude's own landing key — that is what it asks for when it sends a signed-out person to
+ * sign in — so it is kept and the person lands on the usage page.
+ *
+ * It cannot choose the account: a browser already signed in as somebody else finishes as that account, the address in
+ * the field or not (Claude Code's own `auth login --email` has the same hole, anthropics/claude-code#87922). That is
+ * why the address is also said beside the link.
+ */
+function claudePage(email) {
+  const address = typeof email === "string" ? email.trim() : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return CLAUDE_PAGE;
+  return `https://claude.ai/login?email=${encodeURIComponent(address)}&returnTo=${encodeURIComponent("/settings/usage")}`;
+}
+
 const DAY_MS = 86_400_000;
 
 /**
@@ -61,15 +79,18 @@ export function chatgptResets(summary, list) {
 }
 
 /**
- * Claude's resets, `cedar_ember` of its usage answer. It tells them to its own apps alone and says "surface" to any
- * other, pi-usage included: that is not 0.
+ * Claude's resets, `cedar_ember` of its usage answer. Claude Code is told them; anything else used to be answered
+ * "surface", which is not 0. Either way an account Claude says is not eligible keeps the page: that, or an error, is
+ * today's line and nothing more.
  *
  * @param {unknown} answer
+ * @param {string | null} [email]  The account's own address, when we know it: the page then opens on its sign-in.
  * @returns {Resets | undefined}
  */
-export function claudeResets(answer) {
-  const { eligible, ineligible_reason: reason, grants } = record(answer);
-  if (eligible === false && reason === "surface") return { page: CLAUDE_PAGE };
+export function claudeResets(answer, email) {
+  const { eligible, grants } = record(answer);
+  // Claude said no, for whatever reason it gives ("surface", "tenure", …): the page, and no number.
+  if (eligible === false) return { page: claudePage(email) };
   if (eligible !== true || !Array.isArray(grants)) return undefined;
   let count = 0;
   let unsure = false;
