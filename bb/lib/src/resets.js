@@ -11,23 +11,9 @@ import { finiteNumber, humanDuration, stringValue } from "./model.js";
 /** Where Claude shows them, by its own help: support.claude.com/en/articles/17007452-what-is-a-limit-reset */
 const CLAUDE_PAGE = "https://claude.ai/settings/usage";
 
-/**
- * The usage page reached through Claude's sign-in form with this account's own address filled in.
- *
- * Measured 2027-01-02 in a browser signed out of everything: `/login?email=<addr>` puts the address in the field, while
- * the usage link itself drops it (`/settings/usage?email=` bounces to the form with the field empty), and `next=` is
- * thrown away. `returnTo` is Claude's own landing key — that is what it asks for when it sends a signed-out person to
- * sign in — so it is kept and the person lands on the usage page.
- *
- * It cannot choose the account: a browser already signed in as somebody else finishes as that account, the address in
- * the field or not (Claude Code's own `auth login --email` has the same hole, anthropics/claude-code#87922). That is
- * why the address is also said beside the link.
- */
-function claudePage(email) {
-  const address = typeof email === "string" ? email.trim() : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return CLAUDE_PAGE;
-  return `https://claude.ai/login?email=${encodeURIComponent(address)}&returnTo=${encodeURIComponent("/settings/usage")}`;
-}
+// The page carries no account address, and the link cannot: this plugin's answer never carries one (tests/plain-usage
+// .test.mjs: "sends no e-mail address"), and a link through Claude's sign-in form would put it there. Measured 2027-01-02,
+// for the record: https://claude.ai/login?email=<addr> does fill the sign-in form, and ?returnTo=%2Fsettings%2Fusage is kept.
 
 const DAY_MS = 86_400_000;
 
@@ -84,13 +70,12 @@ export function chatgptResets(summary, list) {
  * today's line and nothing more.
  *
  * @param {unknown} answer
- * @param {string | null} [email]  The account's own address, when we know it: the page then opens on its sign-in.
  * @returns {Resets | undefined}
  */
-export function claudeResets(answer, email) {
+export function claudeResets(answer) {
   const { eligible, grants } = record(answer);
   // Claude said no, for whatever reason it gives ("surface", "tenure", …): the page, and no number.
-  if (eligible === false) return { page: claudePage(email) };
+  if (eligible === false) return { page: CLAUDE_PAGE };
   if (eligible !== true || !Array.isArray(grants)) return undefined;
   let count = 0;
   let unsure = false;

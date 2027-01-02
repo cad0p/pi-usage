@@ -7,7 +7,8 @@
  *
  * `cedar_ember=1&skip_spend=1` asks for the account's usage resets too. Claude tells those to Claude Code, and to
  * pi-usage it answered `ineligible_reason: "surface"` — not 0, "not for you" — so this one read goes out under Claude
- * Code's name (Pier's yes, 2027-01-02: this read only; nothing here, and nothing in pi-usage, can use a reset). What
+ * Code's name (the owner's decision, 2027-01-02: this read only; nothing here, and nothing in pi-usage, can use a
+ * reset). What
  * comes back is taken for what it is (src/resets.js): a count when Claude says `eligible`, the page otherwise.
  *
  * Two sources feed this provider, and the caller picks one:
@@ -226,7 +227,7 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
-  const resets = claudeResets(body.cedar_ember, credential.email);
+  const resets = claudeResets(body.cedar_ember);
 
   return {
     ...base,

@@ -565,8 +565,3 @@ div:has(+ .place > .section[data-pc-usage-section="open"]) {
 		inline-size: 4.5em;
 	}
 }
-
-/* The address the resets link is for: quieter than the link, because the link is the thing to press. */
-.resetsEmail {
-	color: var(--semantic-color-text-secondary);
-}

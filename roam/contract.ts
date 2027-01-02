@@ -51,8 +51,6 @@ const Account = obj({
 	resets: opt(obj({ count: int({ min: 0 }), expiresAt: arr(str()) })),
 	/** The provider just said that it shows them only on its own page: this one. */
 	resetsPage: opt(str()),
-	/** The account's own address, when its provider's sign-in page asks for one: what the link can't choose by itself. */
-	email: str(),
 	note: str(),
 	/** How old the numbers are, when the provider gives no new ones just now; else empty. */
 	stale: str(),

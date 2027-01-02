@@ -57,9 +57,6 @@ function renewsIn(resetsAt: string | null | undefined) {
 	return Number.isFinite(at) ? { renewsIn: Math.max(0, Math.round((at - Date.now()) / 1000)) } : {};
 }
 
-/** An address is shown only where it is one: the relay's `account` is the sign-in's own email on an admin socket, "" on the model one, and a nickname is neither. */
-const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** What the account's provider told about its usage resets; a page only when it said so in this answer, not in an earlier one. */
 function resetsOf({ quota, reason }: Row) {
 	const left = resetsLeft(quota?.resets);
@@ -98,7 +95,6 @@ function drawn(usage: Row, copy: Copy): AccountUsage {
 		}),
 		...topOf(usage),
 		...resetsOf(usage),
-		email: ADDRESS.test(quota?.account ?? "") ? quota.account : "",
 		key: usage.kind === "key" && failed === "" && reason === "" && (quota?.windows ?? []).length === 0,
 		note: stale || reason || failed || quota?.note || noPlanLine(usage, quota),
 		stale,
