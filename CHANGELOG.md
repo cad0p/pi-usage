@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.14.0] - 2026-12-31
+## [0.14.0] - 2027-01-02
 
 <!-- USER-EDITABLE SECTION START -->
 **Everything says how much is used.** `piquota`, `piquota auth status` and Pi Roam's Usage panel said "33% left"; now they say "67% used", as pi's `/usage` already did, and a bar fills as you use it. A colour means one thing, how full: green under 50%, amber from 50 to 80%, red over 80%. "Used up" and 100% appear only when nothing is left.
