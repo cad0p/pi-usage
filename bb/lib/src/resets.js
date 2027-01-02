@@ -11,6 +11,10 @@ import { finiteNumber, humanDuration, stringValue } from "./model.js";
 /** Where Claude shows them, by its own help: support.claude.com/en/articles/17007452-what-is-a-limit-reset */
 const CLAUDE_PAGE = "https://claude.ai/settings/usage";
 
+// The page carries no account address, and the link cannot: this plugin's answer never carries one (tests/plain-usage
+// .test.mjs: "sends no e-mail address"), and a link through Claude's sign-in form would put it there. Measured 2027-01-02,
+// for the record: https://claude.ai/login?email=<addr> does fill the sign-in form, and ?returnTo=%2Fsettings%2Fusage is kept.
+
 const DAY_MS = 86_400_000;
 
 /**
@@ -61,15 +65,17 @@ export function chatgptResets(summary, list) {
 }
 
 /**
- * Claude's resets, `cedar_ember` of its usage answer. It tells them to its own apps alone and says "surface" to any
- * other, pi-usage included: that is not 0.
+ * Claude's resets, `cedar_ember` of its usage answer. Claude Code is told them; anything else used to be answered
+ * "surface", which is not 0. Either way an account Claude says is not eligible keeps the page: that, or an error, is
+ * today's line and nothing more.
  *
  * @param {unknown} answer
  * @returns {Resets | undefined}
  */
 export function claudeResets(answer) {
-  const { eligible, ineligible_reason: reason, grants } = record(answer);
-  if (eligible === false && reason === "surface") return { page: CLAUDE_PAGE };
+  const { eligible, grants } = record(answer);
+  // Claude said no, for whatever reason it gives ("surface", "tenure", …): the page, and no number.
+  if (eligible === false) return { page: CLAUDE_PAGE };
   if (eligible !== true || !Array.isArray(grants)) return undefined;
   let count = 0;
   let unsure = false;
