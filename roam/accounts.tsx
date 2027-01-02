@@ -73,8 +73,10 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 	const waiting = new Map<string, AccountUsage[]>();
 	for (const account of accounts) {
 		const window = waitsFor(account);
-		// One with a reset stands alone: it needn't wait.
-		if (window === undefined || account === marks.here || account.resets?.count) continue;
+		// One with a reset stands alone: it needn't wait. AND ONE WHOSE RESETS HAVE A PAGE OF THEIR OWN, because a folded
+		// account is drawn as a line of words and not as a row: a used-up account is exactly the one whose page a person
+		// wants, and folding it into "2 accounts used up" would take that page away when it matters most.
+		if (window === undefined || account === marks.here || account.resets?.count || account.resetsPage !== undefined) continue;
 		waiting.set(timeOf(window), [...(waiting.get(timeOf(window)) ?? []), account]);
 	}
 	const together = [...waiting].filter(([, those]) => those.length >= SAME);
