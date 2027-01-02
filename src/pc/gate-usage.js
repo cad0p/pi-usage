@@ -71,6 +71,10 @@ async function bodyOf(response) {
  * @property {"key" | "subscription"} kind
  * @property {string} standIn
  * @property {string} [version]  Another one once the account has another stand-in, where `standIn` is a placeholder.
+ * @property {string} [address]  The person's address at the provider, when this account is a sign-in whose keeper told
+ *   the page whose it is: the gate's own sign-in door, which the kernel opens to Pi Roam's user and bb's alone
+ *   (plugin gate.ts). Absent wherever nobody may be told: the agents' user is refused at that socket, so an agent
+ *   carrying out a guest's message in a shared chat holds no address at all.
  */
 
 /**
@@ -200,9 +204,12 @@ export function gateUsage({ fetchFn = fetch, now = Date.now, timeoutMs = CALL_MS
    */
   return async function withGate(relayed, accounts, fresh = false) {
     const entries = accounts.map(async (account) => {
-      const { id, slot, number, nickname, label, kind } = account;
+      const { id, slot, number, nickname, label, kind, address } = account;
       const answer = asks(account) ? await answerOf(account, fresh) : { reason: "unsupported", reads: {} };
-      return { provider: id, slot, number, nickname, label, kind, ...answer };
+      // `account` is the relay's own name for "whose sign-in this is" (relay-usage.js reads it into the credential), so
+      // the address travels the same road the relay's admin-socket answer does, and the owner-only rule there applies.
+      const whose = address === undefined || address === "" ? {} : { account: address };
+      return { provider: id, slot, number, nickname, label, kind, ...whose, ...answer };
     });
     return joined(await relayed, await Promise.all(entries));
   };
