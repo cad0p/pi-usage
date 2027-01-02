@@ -103,7 +103,7 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 					<Link data-pc-usage-resets-page="" href={page.resetsPage} rel="noreferrer" target="_blank" variant="inherit">
 						{t("resetsPage", provider)}
 					</Link>
-					{page.resetsAddress === undefined ? null : <span className={styles.resetsAddress}>{` · ${page.resetsAddress}`}</span>}
+					{page.resetsAddress === undefined ? null : <span className={styles.resetsAddress} data-pc-usage-resets-address="">{` · ${page.resetsAddress}`}</span>}
 				</p>
 			)}
 		</section>
