@@ -75,8 +75,9 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 		const window = waitsFor(account);
 		// One with a reset stands alone: it needn't wait. AND ONE WHOSE RESETS HAVE A PAGE OF THEIR OWN, because a folded
 		// account is drawn as a line of words and not as a row: a used-up account is exactly the one whose page a person
-		// wants, and folding it into "2 accounts used up" would take that page away when it matters most.
-		if (window === undefined || account === marks.here || account.resets?.count || account.resetsPage !== undefined) continue;
+		// wants, and folding it into "2 accounts used up" would take that page away when it matters most. In the sheet
+		// only, where the page is drawn: the side panel has no page to keep, and folds as it always did.
+		if (window === undefined || account === marks.here || account.resets?.count || (full && account.resetsPage !== undefined)) continue;
 		waiting.set(timeOf(window), [...(waiting.get(timeOf(window)) ?? []), account]);
 	}
 	const together = [...waiting].filter(([, those]) => those.length >= SAME);
