@@ -41,6 +41,8 @@ const DAY_MS = 86_400_000;
  * @property {string} [page]         The provider answers that it shows them only on its own page: this one.
  * @property {string} [address]      Whose page it is, when the answer is that account's owner's alone: the address the
  *   link opens with, and the words beside it.
+ * @property {string} [why]          Why the provider said the account has no resets to speak of ("tenure", "surface", …): it
+ *   said no, and its reason is the difference between "none right now" and "it didn't say" (resetsText says which).
  */
 
 /** @param {unknown} value @returns {Record<string, any>} */
@@ -95,8 +97,15 @@ export function chatgptResets(summary, list) {
  */
 export function claudeResets(answer, address) {
   const { eligible, grants } = record(answer);
-  // Claude said no, for whatever reason it gives ("surface", "tenure", …): the page, and no number.
-  if (eligible === false) return { page: claudePage(address), ...(ADDRESS.test(address ?? "") ? { address } : {}) };
+  // Claude said no, for whatever reason it gives ("surface", "tenure", …): the page, and no number. The reason travels so
+  // the line can say which of the two it is: "No usage resets right now" (tenure, Claude's own words on its usage page
+  // measured 2027-01-02: "No resets right now"), or that Claude didn't say.
+  if (eligible === false)
+    return {
+      page: claudePage(address),
+      ...(ADDRESS.test(address ?? "") ? { address } : {}),
+      why: stringValue(answer.ineligible_reason) ?? "",
+    };
   if (eligible !== true || !Array.isArray(grants)) return undefined;
   let count = 0;
   let unsure = false;
@@ -166,12 +175,19 @@ function english(count, days, all) {
 /**
  * "2 usage resets, expire Jan 14, Jan 20", for the pi CLI and Pi Roam alike. "" when it isn't known.
  *
+ * A provider that said "not eligible" for a reason is never a count and never nothing: it is `none` where the reason is
+ * that the account is too young (Claude's "tenure", and its own usage page says "No resets right now"), and `unsaid`
+ * otherwise (Claude's "surface" is not a count of 0: it is Claude not saying).
+ *
  * @param {Resets | null | undefined} resets
- * @param {{ now?: number, locale?: string, none?: string, say?: typeof english }} [options]  `none`: what 0 is called;
- *   `say`: the sentence in another language.
+ * @param {{ now?: number, locale?: string, none?: string, unsaid?: string, say?: typeof english }} [options]
+ *   `none`: what 0 is called; `unsaid`: what an answer with a reason but no number is called; `say`: the sentence in
+ *   another language.
  * @returns {string}
  */
-export function resetsText(resets, { now = Date.now(), locale, none = "", say = english } = {}) {
+export function resetsText(resets, { now = Date.now(), locale, none = "", unsaid = "", say = english } = {}) {
+  // A "no" with a reason, before any count: there is none to left() about.
+  if (typeof resets?.why === "string") return resets.why === "tenure" ? none : unsaid;
   const left = resetsLeft(resets, now);
   if (left === undefined) return "";
   const { count, expiresAt } = left;

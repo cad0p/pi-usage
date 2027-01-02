@@ -379,7 +379,13 @@ export function usageText(usage) {
     const reset = w.resetsInSec === null ? "" : `, ${humanReset(w.resetsInSec)}`;
     lines.push(`${w.label}: ${used}${reset}${w.note ? ` (${w.note})` : ""}`);
   }
-  const resets = resetsText(quota.resets, { locale: "en", none: "No usage resets" });
+  // Claude's own words for an account it says has none ("No resets right now" on its usage page, 2027-01-02), and for
+  // one whose reason is not that: it didn't say, which is not a count of 0.
+  const resets = resetsText(quota.resets, {
+    locale: "en",
+    none: "No usage resets right now",
+    unsaid: "Claude didn't say if there are resets",
+  });
   if (resets !== "") lines.push(resets);
   if (quota.note) lines.push(quota.note);
   return lines.join("\n");
