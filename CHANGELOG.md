@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.14.0] - 2027-01-02
+
+<!-- USER-EDITABLE SECTION START -->
+**Everything says how much is used.** `piquota`, `piquota auth status` and Pi Roam's Usage panel said "33% left"; now they say "67% used", as pi's `/usage` already did, and a bar fills as you use it. A colour means one thing, how full: green under 50%, amber from 50 to 80%, red over 80%. "Used up" and 100% appear only when nothing is left.
+
+**New: Pi Roam's Usage panel says which window is which.** Every window that can still be used is a row with its name (5 hours, week, month), how much is used and when it renews. An account that is used up is one line, and so is an API key.
+
+- **A line on each bar** shows how much of the window's time is gone. A bar that ends before it has some to spare; with a bar past it, at this pace, the window runs out before it renews.
+- **Which account to use first:** one sentence names the account whose week or month has the most unused compared with even use, from 25 points on. It never names an API key or a money budget.
+- English and German. A page that is open during the update needs a reload.
+
+**New: used-up accounts are noted for your chats.** After a read it makes anyway, pi-usage writes which accounts are used up, and until when, to `~/.pi/agent/used-up/`, one small file each. pi-fallback-provider reads them in its versions after 0.3.0: a chat then asks a used-up account once and goes on, where it used to try four times. No new request, no token and no e-mail address in them.
+
+**Fixed: History in Pi Roam went on without your new answers.** In 0.13.0, once every chat had been read, new answers were counted in four chats only, and a few empty or unreadable chats could hold up all the others. Now every chat is read again when it has something new. The page also no longer says how many chats the whole server has.
+
+**Antigravity's windows say how long they last:** `piquota --json` has `windowSeconds` for its 5 hours, day and week.
+<!-- USER-EDITABLE SECTION END -->
+
+### ⚙️ Miscellaneous Tasks
+
+- A new build starts pi-config's own-packages run (closes #98)
+
+
 ## [0.13.0] - 2026-12-29
 
 <!-- USER-EDITABLE SECTION START -->
