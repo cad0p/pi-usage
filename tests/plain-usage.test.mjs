@@ -230,7 +230,23 @@ test("the Pi Roam plugin in the npm package stands alone and sends no e-mail add
   const { read } = reader({ codex: (at) => [good("codex", at, { slot: "2-person@example.com" })] });
   const answer = answerOfRows(await read());
   assert.equal(answer.accounts[0].top.percent, 40);
+  // AN ADDRESS IS THIS MACHINE'S OWN, AND THIS PLUGIN NEVER DRAWS IT: a laptop's answer carries none, and one a
+  // piercloud gives a guest (the model socket) carries none either. Only the owner's own answer names it, and only
+  // because the provider said whose page it is (pi-usage #112).
   assert.doesNotMatch(JSON.stringify(answer), /@example/);
+
+  // The owner's answer, as the provider told it: the link opens on that account, and the address stands beside it.
+  const owner = reader({ claude: (at) => [good("claude", at, { resets: { page: "https://claude.ai/login?email=person%40example.com", address: "person@example.com" } })] });
+  const owned = answerOfRows(await owner.read());
+  assert.equal(owned.accounts[0].resetsPage, "https://claude.ai/login?email=person%40example.com");
+  assert.equal(owned.accounts[0].resetsAddress, "person@example.com");
+
+  // A guest is answered without the account, so the resets page is the plain one and nothing names it.
+  const guest = reader({ claude: (at) => [good("claude", at, { resets: { page: "https://claude.ai/settings/usage" } })] });
+  const asGuest = answerOfRows(await guest.read());
+  assert.equal(asGuest.accounts[0].resetsPage, "https://claude.ai/settings/usage");
+  assert.equal(asGuest.accounts[0].resetsAddress, undefined);
+  assert.doesNotMatch(JSON.stringify(asGuest), /@example/);
 
   const out = execFileSync(process.execPath, [join(folder, "ask.mjs")], {
     env: { PATH: process.env.PATH, HOME: home, PI_QUOTA_CLAUDE_SOURCE: "pi" }, input: JSON.stringify({ last: {}, fresh: false }), encoding: "utf-8", stdio: "pipe",

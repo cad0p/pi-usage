@@ -51,6 +51,8 @@ const Account = obj({
 	resets: opt(obj({ count: int({ min: 0 }), expiresAt: arr(str()) })),
 	/** The provider just said that it shows them only on its own page: this one. */
 	resetsPage: opt(str()),
+	/** Whose page that is, drawn beside the link: only where the answer is that account's owner's alone. Absent otherwise. */
+	resetsAddress: opt(str()),
 	note: str(),
 	/** How old the numbers are, when the provider gives no new ones just now; else empty. */
 	stale: str(),

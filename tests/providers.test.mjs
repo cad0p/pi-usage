@@ -44,6 +44,32 @@ test("claude: reads five_hour and seven_day and formats the overage with its dec
   assert.equal(headers.Authorization, "Bearer sk-ant-oat01-FAKE");
 });
 
+test("claude: the resets page names the account only where the answer is the owner's alone", async () => {
+  // The relay's own answer names the account, and only on the admin socket (the owner's); a laptop's store holds no
+  // address at all, and a slice's model socket is answered without one. So the address is taken from that source only.
+  const body = () => ({
+    five_hour: { utilization: 4, resets_at: "2030-01-01T10:00:00.000Z" },
+    seven_day: { utilization: 11, resets_at: "2030-01-08T10:00:00.000Z" },
+    cedar_ember: { eligible: false, ineligible_reason: "tenure", grants: [] },
+  });
+  const base = { family: "claude", label: "Claude (Pi)", kind: "oauth", access: "sk-ant-oat01-FAKE", source: "try", slot: null };
+  const ask = async (more) => {
+    const { fetchFn } = routedFetch([["api.anthropic.com", () => jsonResponse(body())]]);
+    return fetchClaude({ ...base, ...more }, { now: NOW, fetchFn });
+  };
+
+  const owners = await ask({ source: "pc-model-relay", email: "person@example.com" });
+  assert.equal(owners.resets.page, "https://claude.ai/login?email=person%40example.com&returnTo=%2Fsettings%2Fusage");
+  assert.equal(owners.resets.address, "person@example.com");
+
+  // A guest, or this machine: the plain page, and nothing naming the account.
+  for (const plain of [{ source: "pc-model-relay" }, { source: "/home/person/.pi/agent/auth.json", email: "person@example.com" }]) {
+    const quota = await ask(plain);
+    assert.equal(quota.resets.page, "https://claude.ai/settings/usage");
+    assert.equal(quota.resets.address, undefined);
+  }
+});
+
 test("claude: a 401 degrades with a re-login hint instead of throwing", async () => {
   const { fetchFn } = routedFetch([["api.anthropic.com", () => jsonResponse({}, { status: 401 })]]);
   const credential = normalizeCredential("anthropic", { type: "oauth", access: "sk-ant-oat01-FAKE" }, "/tmp/auth.json");

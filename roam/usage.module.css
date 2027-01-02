@@ -565,3 +565,8 @@ div:has(+ .place > .section[data-pc-usage-section="open"]) {
 		inline-size: 4.5em;
 	}
 }
+
+/* Whose resets page the link opens: quieter than the link, because the link is the thing to press. */
+.resetsAddress {
+	color: var(--semantic-color-text-secondary);
+}

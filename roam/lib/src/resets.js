@@ -11,9 +11,26 @@ import { finiteNumber, humanDuration, stringValue } from "./model.js";
 /** Where Claude shows them, by its own help: support.claude.com/en/articles/17007452-what-is-a-limit-reset */
 const CLAUDE_PAGE = "https://claude.ai/settings/usage";
 
-// The page carries no account address, and the link cannot: this plugin's answer never carries one (tests/plain-usage
-// .test.mjs: "sends no e-mail address"), and a link through Claude's sign-in form would put it there. Measured 2027-01-02,
-// for the record: https://claude.ai/login?email=<addr> does fill the sign-in form, and ?returnTo=%2Fsettings%2Fusage is kept.
+/** An address, and not something that only looks like one. */
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * The usage page reached through Claude's sign-in form, with this account's own address filled in.
+ *
+ * Measured 2027-01-02 in a browser signed out of everything: `/login?email=<addr>` puts the address in the field, while the
+ * usage link itself drops it (`/settings/usage?email=` bounces to the form with the field empty) and `next=` is thrown
+ * away. `returnTo` is Claude's own landing key — what it asks for when it sends a signed-out person to sign in — so the
+ * person lands on the usage page.
+ *
+ * It cannot choose the account: a browser already signed in as somebody else finishes as that account, the field filled
+ * or not (Claude Code's own `auth login --email` has the same hole, anthropics/claude-code#87922). That is why the
+ * address is said beside the link.
+ */
+function claudePage(address) {
+  if (typeof address !== "string" || !ADDRESS.test(address)) return CLAUDE_PAGE;
+  return `https://claude.ai/login?email=${encodeURIComponent(address)}&returnTo=${encodeURIComponent("/settings/usage")}`;
+}
+
 
 const DAY_MS = 86_400_000;
 
@@ -22,6 +39,8 @@ const DAY_MS = 86_400_000;
  * @property {number} [count]        How many the account has now. Absent with `page`.
  * @property {string[]} [expiresAt]  ISO times, soonest first: of as many of them as the provider told.
  * @property {string} [page]         The provider answers that it shows them only on its own page: this one.
+ * @property {string} [address]      Whose page it is, when the answer is that account's owner's alone: the address the
+ *   link opens with, and the words beside it.
  */
 
 /** @param {unknown} value @returns {Record<string, any>} */
@@ -70,12 +89,14 @@ export function chatgptResets(summary, list) {
  * today's line and nothing more.
  *
  * @param {unknown} answer
+ * @param {string | null} [address]  The account's own address, given ONLY where the answer is the owner's alone (a
+ *   piercloud's relay names it on the admin socket and nowhere else). Absent, the page is the plain one.
  * @returns {Resets | undefined}
  */
-export function claudeResets(answer) {
+export function claudeResets(answer, address) {
   const { eligible, grants } = record(answer);
   // Claude said no, for whatever reason it gives ("surface", "tenure", …): the page, and no number.
-  if (eligible === false) return { page: CLAUDE_PAGE };
+  if (eligible === false) return { page: claudePage(address), ...(ADDRESS.test(address ?? "") ? { address } : {}) };
   if (eligible !== true || !Array.isArray(grants)) return undefined;
   let count = 0;
   let unsure = false;

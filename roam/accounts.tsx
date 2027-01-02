@@ -80,7 +80,7 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 	const together = [...waiting].filter(([, those]) => those.length >= SAME);
 	const single = accounts.filter((account) => !together.some(([, those]) => those.includes(account)));
 	const rank = (account: AccountUsage) => (account === marks.here ? 0 : account.windows.length === 0 ? 3 : waitsFor(account) === undefined ? 1 : 2);
-	const page = full ? accounts.find(({ resetsPage }) => resetsPage !== undefined)?.resetsPage : undefined;
+	const page = full ? accounts.find(({ resetsPage }) => resetsPage !== undefined) : undefined;
 	const ordered = [...single].sort((a, b) => rank(a) - rank(b));
 	return (
 		<section aria-label={provider} className={styles.provider} data-pc-usage-provider={provider}>
@@ -98,11 +98,12 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 					{full ? <p className={styles.names}>{those.map(({ name }) => name).join(", ")}</p> : null}
 				</div>
 			))}
-			{page === undefined ? null : (
+			{page?.resetsPage === undefined ? null : (
 				<p className={styles.resetsPage}>
-					<Link data-pc-usage-resets-page="" href={page} rel="noreferrer" target="_blank" variant="inherit">
+					<Link data-pc-usage-resets-page="" href={page.resetsPage} rel="noreferrer" target="_blank" variant="inherit">
 						{t("resetsPage", provider)}
 					</Link>
+					{page.resetsAddress === undefined ? null : <span className={styles.resetsAddress}>{` · ${page.resetsAddress}`}</span>}
 				</p>
 			)}
 		</section>

@@ -227,7 +227,11 @@ export async function fetchQuota(credential, options = {}) {
     });
   }
 
-  const resets = claudeResets(body.cedar_ember);
+  // Whose page it is: only the relay's own answer names the account, and only on the admin socket, which is the
+  // owner's alone (a slice's model socket is answered with no account at all — pc-tenant
+  // agent/internal/modelrelay/usage.go). A laptop's own store holds no address, so there is nothing to name there.
+  const owner = credential.source === "pc-model-relay" ? (credential.email ?? null) : null;
+  const resets = claudeResets(body.cedar_ember, owner);
 
   return {
     ...base,
