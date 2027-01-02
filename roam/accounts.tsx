@@ -80,7 +80,6 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 	const together = [...waiting].filter(([, those]) => those.length >= SAME);
 	const single = accounts.filter((account) => !together.some(([, those]) => those.includes(account)));
 	const rank = (account: AccountUsage) => (account === marks.here ? 0 : account.windows.length === 0 ? 3 : waitsFor(account) === undefined ? 1 : 2);
-	const page = full ? accounts.find(({ resetsPage }) => resetsPage !== undefined) : undefined;
 	const ordered = [...single].sort((a, b) => rank(a) - rank(b));
 	return (
 		<section aria-label={provider} className={styles.provider} data-pc-usage-provider={provider}>
@@ -98,14 +97,6 @@ function Provider({ provider, accounts, full, ...marks }: ProviderProps) {
 					{full ? <p className={styles.names}>{those.map(({ name }) => name).join(", ")}</p> : null}
 				</div>
 			))}
-			{page?.resetsPage === undefined ? null : (
-				<p className={styles.resetsPage}>
-					<Link data-pc-usage-resets-page="" href={page.resetsPage} rel="noreferrer" target="_blank" variant="inherit">
-						{t("resetsPage", provider)}
-					</Link>
-					{page.resetsAddress === undefined ? null : <span className={styles.resetsAddress} data-pc-usage-resets-address="">{` · ${page.resetsAddress}`}</span>}
-				</p>
-			)}
 		</section>
 	);
 }
@@ -144,6 +135,16 @@ function Account({ account, name, full, here, first, words }: AccountProps) {
 					{resets}
 				</p>
 			)}
+			{// THE PAGE IS THIS ACCOUNT'S. Several sign-ins of one provider stand side by side, and one line for all of them
+			 // would open whichever browser is signed in while saying one account's address: the link belongs in its row.
+			 full && account.resetsPage !== undefined ? (
+				<p className={styles.resetsPage}>
+					<Link data-pc-usage-resets-page="" href={account.resetsPage} rel="noreferrer" target="_blank" variant="inherit">
+						{t("resetsHere")}
+					</Link>
+					{account.resetsAddress === undefined ? null : <span className={styles.resetsAddress} data-pc-usage-resets-address="">{` · ${account.resetsAddress}`}</span>}
+				</p>
+			) : null}
 			{said === "" ? null : <p className={bad ? styles.bad : styles.quiet}>{said}</p>}
 		</section>
 	);
