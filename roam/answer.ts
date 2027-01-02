@@ -61,7 +61,8 @@ function renewsIn(resetsAt: string | null | undefined) {
 function resetsOf({ quota, reason }: Row) {
 	const left = resetsLeft(quota?.resets);
 	const page = reason === "" ? quota?.resets?.page : undefined;
-	return { ...(left === undefined ? {} : { resets: left }), ...(page === undefined ? {} : { resetsPage: page }) };
+	const address = page === undefined ? undefined : quota?.resets?.address;
+	return { ...(left === undefined ? {} : { resets: left }), ...(page === undefined ? {} : { resetsPage: page }), ...(address === undefined ? {} : { resetsAddress: address }) };
 }
 
 function drawn(usage: Row, copy: Copy): AccountUsage {

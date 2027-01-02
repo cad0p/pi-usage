@@ -206,7 +206,8 @@ pi-roam plugin install npm:@cad0p/pi-usage
 It shows the accounts that are signed in with the pi CLI or Claude Code on the
 machine Pi Roam runs on. An account signed in only inside Pi Roam doesn't show:
 Pi Roam gives its keys to no plugin. Only the owner of that Pi Roam sees the numbers;
-keys, tokens and e-mail addresses never reach the page. Claude is asked every five minutes at
+keys, tokens and e-mail addresses never reach the page. (A piercloud's own Usage page, which only its
+owner can read, says whose resets page a link opens — nothing else names an account.) Claude is asked every five minutes at
 most, the others every minute, and the browser's cookies and history are never read.
 
 ### Manual Install / Development
